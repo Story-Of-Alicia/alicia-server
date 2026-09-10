@@ -19,9 +19,11 @@
 
 #include "server/ServerInstance.hpp"
 
+#include "server/event/GameEvent.hpp"
 #include "server/race/MagicSystem.hpp"
 #include "server/race/RaceInstance.hpp"
 #include "server/race/RaceNetworkHandler.hpp"
+#include "server/system/QuestSystem.hpp"
 
 #include <libserver/util/Util.hpp>
 
@@ -370,6 +372,59 @@ void RaceInstance::Stop()
     _pendingDifficultyAdvance = PendingDifficultyAdvance{
       .nextDifficulty = static_cast<uint8_t>(npcDifficulty + 1),
       .mapBlockId = static_cast<uint16_t>(this->GetMapBlockId())};
+  }
+
+  // Fire game events for progress-tracking systems (quests, achievements, ...)
+  // subscribed to the game event bus.
+  {
+    auto& gameEventBus = _raceNetworkHandler.GetServerInstance().GetGameEventBus();
+    const auto gameModeFlag = QuestSystem::ToGameModeFlag(_parameters.gameMode, _parameters.teamMode);
+
+    for (std::size_t index = 0; index < raceResult.scores.size(); ++index)
+    {
+      const auto& score = raceResult.scores[index];
+      // Did not finish (disconnected or timed out).
+      if (score.courseTime == tracker::InvalidCourseTime)
+        continue;
+
+      // Bots have no character record and do not progress quests.
+      if (not _tracker.IsRacer(score.uid) || _tracker.GetRacer(score.uid).IsBot())
+        continue;
+
+      const data::Uid characterUid = score.uid;
+
+      gameEventBus.Fire({
+        .kind = GameEvent::Kind::Any,
+        .origin = GameEvent::Origin::Race,
+        .characterUid = characterUid,
+        .gameMode = gameModeFlag});
+
+      gameEventBus.Fire({
+        .kind = GameEvent::Kind::RunMap,
+        .origin = GameEvent::Origin::Race,
+        .characterUid = characterUid,
+        .gameMode = gameModeFlag,
+        .value = static_cast<uint32_t>(this->GetMapBlockId())});
+
+      // Top 3 finishers, by placement order already established by the sort above.
+      if (index < 3)
+      {
+        gameEventBus.Fire({
+          .kind = GameEvent::Kind::PrizeWinner,
+          .origin = GameEvent::Origin::Race,
+          .characterUid = characterUid,
+          .gameMode = QuestSystem::ToWinGameModeFlag(_parameters.gameMode, _parameters.teamMode)});
+      }
+
+      if (_parameters.teamMode == protocol::TeamMode::Team && score.teamColor == winningTeam)
+      {
+        gameEventBus.Fire({
+          .kind = GameEvent::Kind::TeamWin,
+          .origin = GameEvent::Origin::Race,
+          .characterUid = characterUid,
+          .gameMode = gameModeFlag});
+      }
+    }
   }
 
   // The race counts towards every racer's ranch bonus, which pays out on each
