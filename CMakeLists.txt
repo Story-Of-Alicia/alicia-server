@@ -68,6 +68,7 @@ add_library(alicia-libserver STATIC
         src/libserver/network/command/proto/RaceMessageDefinitions.cpp
         src/libserver/network/command/proto/RanchMessageDefinitions.cpp
         src/libserver/network/http/WebSocket.cpp
+        src/libserver/registry/AchievementRegistry.cpp
         src/libserver/registry/AiRiderRegistry.cpp
         src/libserver/registry/CharacterRegistry.cpp
         src/libserver/registry/CourseRegistry.cpp
@@ -79,6 +80,7 @@ add_library(alicia-libserver STATIC
         src/libserver/registry/MissionRegistry.cpp
         src/libserver/registry/PetRegistry.cpp
         src/libserver/registry/QuestRegistry.cpp
+        src/libserver/registry/RegistryDefinitions.cpp
         src/libserver/registry/SpeedRegistry.cpp
         src/libserver/registry/SystemContentRegistry.cpp
         src/libserver/registry/WeatherRegistry.cpp
