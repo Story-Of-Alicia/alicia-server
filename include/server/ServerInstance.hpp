@@ -57,6 +57,7 @@
 #include <libserver/registry/MagicRegistry.hpp>
 #include <libserver/registry/MissionRegistry.hpp>
 #include <libserver/registry/PetRegistry.hpp>
+#include <libserver/registry/QuestItemRegistry.hpp>
 #include <libserver/registry/QuestRegistry.hpp>
 #include <libserver/registry/SpeedRegistry.hpp>
 #include <libserver/registry/SystemContentRegistry.hpp>
@@ -150,6 +151,10 @@ public:
   //! Returns reference to the Mission registry.
   //! @returns Reference to the Mission registry.
   registry::MissionRegistry& GetMissionRegistry();
+
+  //! Returns reference to the Quest item registry.
+  //! @returns Reference to the Quest item registry.
+  registry::QuestItemRegistry& GetQuestItemRegistry();
 
   //! Returns reference to the Magic registry.
   //! @returns Reference to the Magic registry.
@@ -351,6 +356,8 @@ private:
   registry::MissionRegistry _missionRegistry;
   //! A registry of AI riders.
   registry::AiRiderRegistry _aiRiderRegistry;
+  //! A registry of quest item spawn decks.
+  registry::QuestItemRegistry _questItemRegistry;
   //! The system content registry.
   registry::SystemContentRegistry _systemContentRegistry;
   //! A registry of breeding config data.

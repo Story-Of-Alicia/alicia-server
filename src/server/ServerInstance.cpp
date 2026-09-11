@@ -315,6 +315,7 @@ void ServerInstance::LoadConfigurations()
   _missionRegistry.ReadConfig(_resourceDirectory / "config/game/missions.yaml");
   _petRegistry.ReadConfig(_resourceDirectory / "config/game/pets.yaml");
   _questRegistry.ReadConfig(_resourceDirectory / "config/game/quests.yaml");
+  _questItemRegistry.ReadConfig(_resourceDirectory / "config/game/questitems.yaml");
   _speedRegistry.ReadConfig(_resourceDirectory / "config/game/speed.yaml");
   _weatherRegistry.ReadConfig(_resourceDirectory / "config/game/weather.yaml");
 }
@@ -402,6 +403,11 @@ registry::QuestRegistry& ServerInstance::GetQuestRegistry()
 registry::MissionRegistry& ServerInstance::GetMissionRegistry()
 {
   return _missionRegistry;
+}
+
+registry::QuestItemRegistry& ServerInstance::GetQuestItemRegistry()
+{
+  return _questItemRegistry;
 }
 
 registry::MagicRegistry& ServerInstance::GetMagicRegistry()
