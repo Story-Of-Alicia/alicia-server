@@ -1661,6 +1661,9 @@ void RanchDirector::HandleRanchLeave(ClientId clientId)
 {
   auto& clientContext = GetClientContext(clientId);
 
+  if (clientContext.visitingRancherUid == data::InvalidUid)
+    return;
+
   RemoveClientFromRanch(clientId, clientContext);
 
   protocol::AcCmdCRLeaveRanchOK response{};
@@ -7782,27 +7785,44 @@ void RanchDirector::HandleRequestQuestReward(
           });
         }
 
-        // Set NPC dress effect if specified
         if (reward.keyNpcDress > 0)
         {
-          response.npcEffects[0] = {command.npcId, reward.keyNpcDress};
-        }
-        else
-        {
-          response.npcEffects[0] = {command.npcId, 1}; // Default effect
+          const auto npcDressEntries = _serverInstance.GetQuestRegistry().GetNpcDress(
+            reward.keyNpcDress);
+
+          if (npcDressEntries.empty())
+          {
+            spdlog::warn(
+              "HandleRequestQuestReward: NPC dress key {} of quest reward {} is not in"
+              " the npcDress table, sending no dress effect",
+              reward.keyNpcDress,
+              quest.rewardId);
+          }
+
+          size_t npcEffectIndex = 0;
+          for (const auto& npcDressEntry : npcDressEntries)
+          {
+            if (npcEffectIndex >= response.npcEffects.size())
+            {
+              spdlog::warn(
+                "HandleRequestQuestReward: NPC dress key {} has more than {} entries,"
+                " the remaining ones are dropped",
+                reward.keyNpcDress,
+                response.npcEffects.size());
+              break;
+            }
+
+            response.npcEffects[npcEffectIndex++] = {
+              npcDressEntry.npcId,
+              npcDressEntry.dress};
+          }
         }
       }
       else
       {
-        spdlog::warn("HandleRequestQuestReward: Quest reward {} not found for quest {}", 
+        spdlog::warn("HandleRequestQuestReward: Quest reward {} not found for quest {}",
           quest.rewardId, command.questTid);
-        response.npcEffects[0] = {command.npcId, 1}; // Default effect
       }
-    }
-    else
-    {
-      // No reward ID, just use default effect
-      response.npcEffects[0] = {command.npcId, 1};
     }
   });
 
