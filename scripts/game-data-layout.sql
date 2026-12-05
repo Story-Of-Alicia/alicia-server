@@ -129,7 +129,8 @@ create table "data"."settings"
     "hasMacros" boolean not null default false,
     "hasGamepadBindings" boolean not null default false,
     "age" "data"."uint32" not null default 0,
-    "hideAge" boolean not null default true
+    "hideAge" boolean not null default true,
+    "weatherEnabled" boolean not null default true
 );
 
 alter sequence "data"."settingsUidSeq" owned by "data"."settings"."uid";

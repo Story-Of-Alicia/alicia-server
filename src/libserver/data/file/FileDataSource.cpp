@@ -1356,6 +1356,7 @@ void server::FileDataSource::RetrieveSettings(data::Uid uid, data::Settings& set
 
   settings.age = json.value("age", uint32_t{});
   settings.hideAge = json.value("hideGenderAndAge", bool{});
+  settings.weatherEnabled = json.value("weatherEnabled", true);
 
   // Keyboard bindings
   {
@@ -1412,6 +1413,7 @@ void server::FileDataSource::StoreSettings(data::Uid uid, const data::Settings& 
 
   json["age"] = settings.age();
   json["hideGenderAndAge"] = settings.hideAge();
+  json["weatherEnabled"] = settings.weatherEnabled();
 
   // Keyboard bindings
   {

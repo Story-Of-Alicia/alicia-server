@@ -243,6 +243,7 @@ struct Settings
 
   dao::Field<uint32_t> age{};
   dao::Field<bool> hideAge{true};
+  dao::Field<bool> weatherEnabled{true};
 };
 
 //! User

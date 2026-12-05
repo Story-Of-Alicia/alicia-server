@@ -235,6 +235,7 @@ void ChatSystem::RegisterUserCommands()
         " //about - Information about the server",
         " //create - Sends you to the character creator",
         " //online - Count of players",
+        " //weather [on/off] - Toggles weather for you",
         " ",
         "Official admin command reference:",
         " //infraction - Infraction management",
@@ -348,6 +349,70 @@ void ChatSystem::RegisterUserCommands()
         });
 
       return {std::format("Your voice was changed, restart your game.")};
+    });
+
+  // weather command
+  _commandManager.RegisterCommand(
+    "weather",
+    [this](
+      const std::span<const std::string>& arguments,
+      data::Uid characterUid) -> std::vector<std::string>
+    {
+      // No argument toggles the preference, "on"/"off" sets it explicitly.
+      std::optional<bool> requestedState;
+      if (not arguments.empty())
+      {
+        if (arguments[0] == "on")
+          requestedState = true;
+        else if (arguments[0] == "off")
+          requestedState = false;
+        else
+          return {
+            "Invalid command argument.",
+            "(//weather [on/off])"};
+      }
+
+      const auto characterRecord = _serverInstance.GetDataDirector().GetCharacter(
+        characterUid);
+      if (not characterRecord)
+        return {"Your character is unavailable."};
+
+      bool weatherEnabled = true;
+      bool failed = false;
+      characterRecord.Mutable(
+        [this, &requestedState, &weatherEnabled, &failed](data::Character& character)
+        {
+          const auto settingsRecord = character.settingsUid() != data::InvalidUid
+            ? _serverInstance.GetDataDirector().GetSettings(character.settingsUid())
+            : _serverInstance.GetDataDirector().CreateSettings();
+
+          if (not settingsRecord)
+          {
+            failed = true;
+            return;
+          }
+
+          settingsRecord.Mutable(
+            [&character, &requestedState, &weatherEnabled](data::Settings& settings)
+            {
+              settings.weatherEnabled() = requestedState.value_or(
+                not settings.weatherEnabled());
+              weatherEnabled = settings.weatherEnabled();
+
+              if (character.settingsUid() == data::InvalidUid)
+                character.settingsUid = settings.uid();
+            });
+        });
+
+      if (failed)
+        return {"Failed to update your settings, try again later."};
+
+      // Apply to the ranch weather right away.
+      _serverInstance.GetLobbyDirector().NotifyWeatherPreference(characterUid);
+
+      return {std::format(
+        "Weather is now {}.",
+        weatherEnabled ? "enabled" : "disabled")};
     });
 
   // horse command

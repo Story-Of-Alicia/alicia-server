@@ -49,11 +49,12 @@ void SystemContentRegistry::ReadConfig(const std::filesystem::path& configPath)
     {
       SystemEntry entry;
       entry.type = node["type"].as<uint32_t>();
+      // Signed, some entries use -1 (e.g. "No snow" for the in-game weather).
       try
       {
-        entry.value = node["value"].as<uint32_t>();
+        entry.value = node["value"].as<int32_t>();
       }
-      catch (YAML::TypedBadConversion<uint32_t>&)
+      catch (YAML::TypedBadConversion<int32_t>&)
       {
         entry.value = node["value"].as<bool>();
       }

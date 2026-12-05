@@ -1524,7 +1524,7 @@ void RaceNetworkHandler::HandleStartRace(
         }
       }
 
-      notify.weatherType = GetRaceWeatherType(
+      const uint32_t raceWeatherType = GetRaceWeatherType(
         GetServerInstance().GetSystemContentRegistry(),
         GetServerInstance().GetWeatherRegistry());
 
@@ -1534,7 +1534,7 @@ void RaceNetworkHandler::HandleStartRace(
 
       // Send to all clients participating in the race.
       raceInstance.GetRoom(
-        [this, &raceInstance, &notify, isEligibleForSkills](const Room& room)
+        [this, &raceInstance, &notify, isEligibleForSkills, raceWeatherType](const Room& room)
         {
           for (const auto& [characterUid, player] : room.GetPlayers())
           {
@@ -1543,6 +1543,30 @@ void RaceNetworkHandler::HandleStartRace(
 
             auto& racer = raceInstance.GetTracker().GetRacer(characterUid);
             notify.hostOid = racer.oid;
+
+            bool weatherEnabled = true;
+            data::Uid settingsUid = data::InvalidUid;
+            const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
+              characterUid);
+            if (characterRecord.IsAvailable())
+            {
+              characterRecord.Immutable(
+                [&settingsUid](const data::Character& character)
+                {
+                  settingsUid = character.settingsUid();
+                });
+            }
+            const auto settingsRecord = GetServerInstance().GetDataDirector().GetSettings(
+              settingsUid);
+            if (settingsRecord.IsAvailable())
+            {
+              settingsRecord.Immutable(
+                [&weatherEnabled](const data::Settings& settings)
+                {
+                  weatherEnabled = settings.weatherEnabled();
+                });
+            }
+            notify.weatherType = weatherEnabled ? raceWeatherType : 0;
 
             // Skills only apply for speed single or magic single
             if (isEligibleForSkills)

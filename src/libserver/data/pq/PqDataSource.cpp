@@ -1007,7 +1007,8 @@ constexpr auto SettingsColumns = std::to_array<Column>({
   {"hasMacros"},
   {"hasGamepadBindings"},
   {"age"},
-  {"hideAge"}});
+  {"hideAge"},
+  {"weatherEnabled"}});
 
 pqxx::params SettingsParams(
   const data::Settings& settings)
@@ -1017,7 +1018,8 @@ pqxx::params SettingsParams(
     settings.macros().has_value(),
     settings.gamepadBindings().has_value(),
     WriteField(settings.age()),
-    WriteField(settings.hideAge()));
+    WriteField(settings.hideAge()),
+    WriteField(settings.weatherEnabled()));
 }
 
 constexpr auto DailyQuestGroupColumns = std::to_array<Column>({
@@ -2443,6 +2445,7 @@ void PqDataSource::RetrieveSettings(
   ReadField(row, "uid", settings.uid);
   ReadField(row, "age", settings.age);
   ReadField(row, "hideAge", settings.hideAge);
+  ReadField(row, "weatherEnabled", settings.weatherEnabled);
   settings.keyboardBindings = ReadSettingsBindings(
     query, "settingsKeyboardBinding", uid, FieldOf(row, "hasKeyboardBindings").as<bool>());
   settings.macros = ReadSettingsMacros(
