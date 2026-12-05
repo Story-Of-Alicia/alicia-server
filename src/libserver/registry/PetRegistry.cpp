@@ -22,6 +22,7 @@
 #include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <regex>
 
 namespace server::registry
@@ -37,6 +38,8 @@ data::Tid ReadEggInfo(
   info.deckItemId = node["deckId"].as<decltype(info.deckItemId)>();
   info.region = static_cast<Region>(node["region"].as<uint32_t>());
   info.obtainRatio = node["obtainRatio"].as<uint32_t>();
+  if (const auto levelNode = node["level"])
+    info.level = std::max(levelNode.as<uint32_t>(), 1u);
 
   const auto hatchSection = node["hatch"];
 
@@ -74,6 +77,7 @@ data::Tid ReadPetInfo(
 
 void PetRegistry::Clear()
 {
+  _eggSpawnChance = DefaultEggSpawnChance;
   _eggs.clear();
   _pets.clear();
 }
@@ -99,6 +103,9 @@ void PetRegistry::ReadConfig(const std::filesystem::path& configPath)
     throw std::runtime_error("Missing pets collection in pets.yaml");
 
   Clear();
+
+  if (const auto spawnChanceNode = eggsSection["spawnChance"])
+    _eggSpawnChance = std::min(spawnChanceNode.as<uint32_t>(), 100u);
 
   for (const auto& eggSection : eggsCollection)
   {
@@ -156,6 +163,11 @@ std::vector<EggInfo> PetRegistry::GetEggsByRegion(Region region) const
       result.push_back(info);
   }
   return result;
+}
+
+uint32_t PetRegistry::GetEggSpawnChance() const
+{
+  return _eggSpawnChance;
 }
 
 } // namespace server::registry

@@ -15069,6 +15069,110 @@ collection:
     priceRanges:
     - range: 1
       price: 1
+- tid: 99190
+  type: 0
+  level: 1
+  name: '하급 퓨어미믹 (주황)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99191
+  type: 0
+  level: 1
+  name: '중급 퓨어미믹 (주황)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99192
+  type: 0
+  level: 1
+  name: '고급 퓨어미믹 (주황)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99193
+  type: 0
+  level: 1
+  name: '최상급 퓨어미믹 (주황)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99194
+  type: 0
+  level: 1
+  name: '막내 호빵펭귄 (녹색)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99195
+  type: 0
+  level: 1
+  name: '고참 호빵펭귄 (녹색)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99196
+  type: 0
+  level: 1
+  name: '대장 호빵펭귄 (녹색)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
+- tid: 99197
+  type: 0
+  level: 1
+  name: '왕고 호빵펭귄 (녹색)'
+  itemIndex:
+    category: 3
+    subcategory: 6
+  shopInfo:
+    isPurchasable: false
+    moneyType: 0
+    priceRanges:
+    - range: 1
+      price: 1
 - tid: 10406
   type: 0
   name: 'Dusky Cat Ears'

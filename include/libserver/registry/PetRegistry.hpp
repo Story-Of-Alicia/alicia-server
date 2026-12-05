@@ -45,6 +45,8 @@ struct EggInfo
   data::Clock::duration hatchDuration{0};
   //! A vector of pets that can hatch from the egg.
   std::vector<data::Tid> hatchablePets;
+  //! The egg level (1-4).
+  uint32_t level{1};
 };
 
 struct PetInfo
@@ -64,8 +66,14 @@ public:
   PetInfo GetPetInfo(data::Tid petItemTid);
   //! Returns all eggs belonging to a given region.
   std::vector<EggInfo> GetEggsByRegion(Region region) const;
+  //! Returns the chance (in percent, 0-100) of an egg spawning on the track.
+  uint32_t GetEggSpawnChance() const;
 
 private:
+  //! Default chance (in percent) of an egg spawning on the track.
+  static constexpr uint32_t DefaultEggSpawnChance = 50;
+
+  uint32_t _eggSpawnChance{DefaultEggSpawnChance};
   std::unordered_map<data::Tid, EggInfo> _eggs;
   std::unordered_map<data::Tid, PetInfo> _pets;
 };

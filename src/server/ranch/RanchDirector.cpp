@@ -30,6 +30,7 @@
 #include <cmath>
 #include <ctime>
 #include <ranges>
+#include <unordered_set>
 
 #include <spdlog/spdlog.h>
 
@@ -4253,26 +4254,33 @@ void RanchDirector::HandleRequestPetBirth(
       const registry::EggInfo eggTemplate = _serverInstance.GetPetRegistry().GetEggInfo(
         hatchingEggTid);
 
-      const auto& hatchablePets = eggTemplate.hatchablePets;
-      std::uniform_int_distribution<size_t> dist(0, hatchablePets.size() - 1);
-      petItemTid = hatchablePets[dist(server::util::GetRandomEngine())];
-
-      const registry::PetInfo petTemplate = _serverInstance.GetPetRegistry().GetPetInfo(
-        petItemTid);
-      const auto petId = petTemplate.petId;
-
       const auto petRecords = GetServerInstance().GetDataDirector().GetPetCache().Get(
         character.pets());
 
-      // Figure out whether the character already has this pet
+      // Collect the pet IDs the character already owns
+      std::unordered_set<uint32_t> ownedPetIds;
       for (const auto& petRecord : *petRecords)
       {
-        petRecord.Immutable([&petAlreadyExists, petId](const data::Pet& pet)
+        petRecord.Immutable([&ownedPetIds](const data::Pet& pet)
         {
-          petAlreadyExists = (pet.petId() == petId);
+          ownedPetIds.insert(pet.petId());
         });
+      }
 
-        if (petAlreadyExists == true)
+      // Roll a pet; if it is already owned, reroll up to (egg level - 1) times
+      // (lv.1 eggs never reroll, lv.4 eggs reroll up to three times).
+      const auto& hatchablePets = eggTemplate.hatchablePets;
+      std::uniform_int_distribution<size_t> dist(0, hatchablePets.size() - 1);
+
+      const uint32_t rerolls = eggTemplate.level - 1;
+      uint32_t petId{};
+      for (uint32_t roll = 0; roll <= rerolls; ++roll)
+      {
+        petItemTid = hatchablePets[dist(server::util::GetRandomEngine())];
+        petId = _serverInstance.GetPetRegistry().GetPetInfo(petItemTid).petId;
+
+        petAlreadyExists = ownedPetIds.contains(petId);
+        if (not petAlreadyExists)
           break;
       }
 

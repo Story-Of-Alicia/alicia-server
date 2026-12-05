@@ -1760,10 +1760,11 @@ void RaceNetworkHandler::HandleLoadingComplete(
   };
 
   // Randomness check
-  const auto& shouldEggSpawn = []() -> bool
+  const auto& shouldEggSpawn = [this]() -> bool
   {
-    // TODO: verify if egg spawning probability is truly 50%
-    return std::uniform_int_distribution<uint32_t>(0, 1)(server::util::GetRandomEngine()) != 0;
+    // Spawn chance (in percent) is configured in pets.yaml (eggs.spawnChance)
+    const uint32_t spawnChance = GetServerInstance().GetPetRegistry().GetEggSpawnChance();
+    return std::uniform_int_distribution<uint32_t>(1, 100)(server::util::GetRandomEngine()) <= spawnChance;
   };
 
   // Check gamemode eligibility
