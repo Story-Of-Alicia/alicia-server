@@ -12314,7 +12314,7 @@ collection:
     category: 1
     subcategory: 4
   shopInfo:
-    isPurchasable: true
+    isPurchasable: false
     moneyType: 0
     goodstype: 2
     priceRanges:
@@ -12335,7 +12335,7 @@ collection:
     category: 1
     subcategory: 4
   shopInfo:
-    isPurchasable: true
+    isPurchasable: false
     moneyType: 0
     goodstype: 2
     priceRanges:
@@ -12356,7 +12356,7 @@ collection:
     category: 1
     subcategory: 4
   shopInfo:
-    isPurchasable: true
+    isPurchasable: false
     moneyType: 0
     goodstype: 2
     priceRanges:
@@ -12377,7 +12377,7 @@ collection:
     category: 1
     subcategory: 4
   shopInfo:
-    isPurchasable: true
+    isPurchasable: false
     moneyType: 0
     goodstype: 2
     priceRanges:
@@ -15185,7 +15185,6 @@ collection:
   shopInfo:
     isPurchasable: true
     moneyType: 0
-    goodsType: 1
     priceRanges:
     - range: 1
       price: 15000
@@ -15201,7 +15200,6 @@ collection:
   shopInfo:
     isPurchasable: true
     moneyType: 0
-    goodsType: 1
     priceRanges:
     - range: 1
       price: 15000
@@ -15237,3 +15235,35 @@ collection:
     priceRanges:
     - range: 1
       price: 20000
+- tid: 10408
+  type: 0
+  name: Festive Santa Hat
+  characterPartInfo:
+    characterId: 20
+    slot: 1
+  itemIndex:
+    category: 1
+    subcategory: 4
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 15000
+- tid: 30404
+  type: 0
+  name: Jolly Santa Hat
+  characterPartInfo:
+    characterId: 10
+    slot: 1
+  itemIndex:
+    category: 1
+    subcategory: 4
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 15000
