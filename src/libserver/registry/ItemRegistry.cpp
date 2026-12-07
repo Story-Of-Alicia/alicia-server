@@ -285,7 +285,7 @@ void ItemRegistry::ReadConfig(const std::filesystem::path& configDir)
     _sets.size());
 }
 
-std::optional<Item> ItemRegistry::GetItem(uint32_t tid)
+std::optional<Item> ItemRegistry::GetItem(uint32_t tid) const
 {
   const auto itemIter = _items.find(tid);
   if (itemIter == _items.cend())
@@ -293,7 +293,7 @@ std::optional<Item> ItemRegistry::GetItem(uint32_t tid)
   return itemIter->second;
 }
 
-std::unordered_map<uint32_t, Item> ItemRegistry::GetItems()
+const std::unordered_map<uint32_t, Item> ItemRegistry::GetItems()
 {
   return _items;
 }
