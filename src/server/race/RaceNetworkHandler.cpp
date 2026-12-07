@@ -600,7 +600,7 @@ void RaceNetworkHandler::ApplyMountEquipmentStats(
   tracker::RaceTracker::Racer& racer,
   const std::vector<data::Tid>& equippedTids)
 {
-  auto& itemRegistry = GetServerInstance().GetItemRegistry();
+  const auto& itemRegistry = GetServerInstance().GetItemRegistry();
 
   std::vector<uint32_t> validTids;
   for (const auto tid : equippedTids)
