@@ -28,107 +28,107 @@ presets:
     difficultyLevel: 0
     aiType: 5
   - id: 8
-    name: "쿠키"
+    name: "Cookie"
     difficultyLevel: 1
     aiType: 6
     equipmentTids: [20036, 20079, 20080]
   - id: 9
-    name: "제이크"
+    name: "Jake"
     difficultyLevel: 1
     aiType: 7
     equipmentTids: [20036, 20079, 20080]
   - id: 10
-    name: "제이드"
+    name: "Jade"
     difficultyLevel: 1
     aiType: 8
     equipmentTids: [20036, 20079, 20080]
   - id: 11
-    name: "앤"
+    name: "Ann"
     difficultyLevel: 1
     aiType: 9
     equipmentTids: [20036, 20079, 20080]
   - id: 12
-    name: "세인트"
+    name: "Saint"
     difficultyLevel: 1
     aiType: 10
     equipmentTids: [20036, 20079, 20080]
   - id: 13
-    name: "제니스"
+    name: "Janice"
     difficultyLevel: 1
     aiType: 11
     equipmentTids: [20036, 20079, 20080]
   - id: 14
-    name: "캐시"
+    name: "Cassie"
     difficultyLevel: 1
     aiType: 12
     equipmentTids: [20036, 20079, 20080]
   - id: 15
-    name: "카림"
+    name: "Karim"
     difficultyLevel: 2
     aiType: 13
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 16
-    name: "이든"
+    name: "Eden"
     difficultyLevel: 2
     aiType: 14
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 17
-    name: "워렌"
+    name: "Warren"
     difficultyLevel: 2
     aiType: 15
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 18
-    name: "티엔"
+    name: "Tien"
     difficultyLevel: 2
     aiType: 16
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 19
-    name: "데인즈"
+    name: "Danes"
     difficultyLevel: 2
     aiType: 17
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 20
-    name: "글렌"
+    name: "Glenn"
     difficultyLevel: 2
     aiType: 18
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 21
-    name: "메이린"
+    name: "Maylin"
     difficultyLevel: 2
     aiType: 19
     equipmentTids: [20003, 20028, 20029, 20031, 20030]
   - id: 22
-    name: "멀린"
+    name: "Morin"
     difficultyLevel: 3
     aiType: 20
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 23
-    name: "델타"
+    name: "Delta"
     difficultyLevel: 3
     aiType: 21
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 24
-    name: "엔쥬"
+    name: "Enzu"
     difficultyLevel: 3
     aiType: 22
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 25
-    name: "크리스틴"
+    name: "Kristin"
     difficultyLevel: 3
     aiType: 23
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 26
-    name: "라이라"
+    name: "Layla"
     difficultyLevel: 3
     aiType: 24
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 27
-    name: "해피"
+    name: "Happy"
     difficultyLevel: 3
     aiType: 25
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
   - id: 28
-    name: "페퍼"
+    name: "Pepper"
     difficultyLevel: 3
     aiType: 26
     equipmentTids: [20087, 20004, 20005, 20006, 20007]
@@ -893,37 +893,37 @@ presets:
     difficultyLevel: 0
     aiType: 5
   - id: 219
-    name: "데이브"
+    name: "Dave"
     difficultyLevel: 4
     aiType: 28
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 220
-    name: "앤디"
+    name: "Andy"
     difficultyLevel: 4
     aiType: 29
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 221
-    name: "레드"
+    name: "Red"
     difficultyLevel: 4
     aiType: 30
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 222
-    name: "메이"
+    name: "Mei"
     difficultyLevel: 4
     aiType: 31
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 223
-    name: "아그네스"
+    name: "Agnes"
     difficultyLevel: 4
     aiType: 32
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 224
-    name: "미아"
+    name: "Mia"
     difficultyLevel: 4
     aiType: 33
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
   - id: 225
-    name: "매를린"
+    name: "Merlin"
     difficultyLevel: 4
     aiType: 34
     equipmentTids: [20002, 20008, 20009, 20011, 20010]
