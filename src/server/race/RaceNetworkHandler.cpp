@@ -1653,10 +1653,22 @@ void RaceNetworkHandler::HandleRaceTimer(
   ClientId clientId,
   const protocol::AcCmdUserRaceTimer& command)
 {
+  const auto& clientContext = GetClientContext(clientId);
+
+  uint64_t serverRaceClock = 0;
+  {
+    std::scoped_lock lock(_raceInstancesMutex);
+    const auto raceInstanceIter = _raceInstances.find(clientContext.roomUid);
+    if (raceInstanceIter != _raceInstances.cend())
+    {
+      serverRaceClock = raceInstanceIter->second.ToRaceClock(
+        std::chrono::steady_clock::now());
+    }
+  }
+
   protocol::AcCmdUserRaceTimerOK response{
     .clientRaceClock = command.clientClock,
-    .serverRaceClock = util::TimePointToRaceTimePoint(
-      std::chrono::steady_clock::now()),};
+    .serverRaceClock = serverRaceClock,};
 
   _commandServer.QueueCommand<decltype(response)>(
     clientId,
