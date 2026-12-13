@@ -30,12 +30,7 @@ RaceTracker::Racer& RaceTracker::AddRacer(data::Uid characterUid)
   if (not created)
     throw std::runtime_error("Character is already a racer");
 
-  // Reuse the OID from a previous race if the player was here before, otherwise assign a new one.
-  const auto [oidIter, isNew] = _characterOids.try_emplace(characterUid, _nextCharacterOid);
-  if (isNew)
-    ++_nextCharacterOid;
-
-  racerIter->second.oid = oidIter->second;
+  racerIter->second.oid = _nextCharacterOid++;
 
   return racerIter->second;
 }

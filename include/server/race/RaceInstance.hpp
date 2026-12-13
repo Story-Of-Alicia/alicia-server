@@ -90,6 +90,8 @@ public:
   [[nodiscard]] Clock::time_point GetLoadingStartTimePoint() const noexcept;
   [[nodiscard]] Clock::time_point GetRaceStartTimePoint() const noexcept;
 
+  [[nodiscard]] uint64_t ToRaceClock(Clock::time_point timePoint) const noexcept;
+
   [[nodiscard]] Stage GetStage() const noexcept;
   [[nodiscard]] Clock::time_point GetStageTimeoutTimePoint() const noexcept;
 

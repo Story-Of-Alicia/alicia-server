@@ -614,6 +614,19 @@ std::chrono::steady_clock::time_point RaceInstance::GetLoadingStartTimePoint() c
   return _loadingStartTimePoint;
 }
 
+uint64_t RaceInstance::ToRaceClock(const Clock::time_point timePoint) const noexcept
+{
+  if (_loadingStartTimePoint == Clock::time_point::max()
+    || timePoint <= _loadingStartTimePoint)
+  {
+    return 0;
+  }
+
+  return static_cast<uint64_t>(
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      timePoint - _loadingStartTimePoint).count() / 100);
+}
+
 std::chrono::steady_clock::time_point RaceInstance::GetRaceStartTimePoint() const noexcept
 {
   return _raceStartTimePoint;
@@ -728,8 +741,7 @@ void RaceInstance::TickLoading()
     mapBlockTemplate.waitTime);
 
   const protocol::AcCmdUserRaceCountdown raceCountdown{
-    .raceStartTimestamp = util::TimePointToRaceTimePoint(
-      _raceStartTimePoint)};
+    .raceStartTimestamp = ToRaceClock(_raceStartTimePoint)};
 
   // Broadcast the race countdown.
   _raceNetworkHandler.Broadcast(*this, raceCountdown);
