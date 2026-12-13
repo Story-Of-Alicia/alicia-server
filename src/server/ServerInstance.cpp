@@ -43,7 +43,6 @@ ServerInstance::ServerInstance(
   const std::filesystem::path& resourceDirectory)
   : _resourceDirectory(resourceDirectory)
   , _authenticationService(*this)
-  , _dataDirector(resourceDirectory / "data")
   , _lobbyDirector(*this)
   , _messengerDirector(*this)
   , _allChatDirector(*this)
@@ -94,6 +93,17 @@ void ServerInstance::Initialize()
   LoadConfigurations();
   // Load configurations from environment variables.
   _config.LoadFromEnvironment();
+
+  // Establish the data source before the directors start using it.
+  try
+  {
+    _dataDirector.EstablishDataSource(_config.data, _resourceDirectory);
+  }
+  catch (const std::exception& x)
+  {
+    spdlog::critical("Failed to establish the data source: {}", x.what());
+    throw;
+  }
 
   // Initialize the directors and tick them on their own threads.
   // Directors will terminate their tick loop once `_shouldRun` flag is set to false.
@@ -291,6 +301,7 @@ void ServerInstance::LoadConfigurations()
   _systemContentRegistry.ReadConfig(_resourceDirectory / "config/server/system_content.yaml");
 
   // Read game configurations
+  _aiRiderRegistry.ReadConfig(_resourceDirectory / "config/game/aipresets.yaml");
   _breedingRegistry.ReadConfig(_resourceDirectory / "config/game/breeding.yaml");
   _characterRegistry.ReadConfig(_resourceDirectory / "config/game/character.yaml");
   _courseRegistry.ReadConfig(_resourceDirectory / "config/game/courses.yaml");
@@ -303,6 +314,7 @@ void ServerInstance::LoadConfigurations()
   _petRegistry.ReadConfig(_resourceDirectory / "config/game/pets.yaml");
   _questRegistry.ReadConfig(_resourceDirectory / "config/game/quests.yaml");
   _speedRegistry.ReadConfig(_resourceDirectory / "config/game/speed.yaml");
+  _weatherRegistry.ReadConfig(_resourceDirectory / "config/game/weather.yaml");
 }
 
 AuthenticationService& ServerInstance::GetAuthenticationService()
@@ -390,9 +402,19 @@ registry::MagicRegistry& ServerInstance::GetMagicRegistry()
   return _magicRegistry;
 }
 
+registry::AiRiderRegistry& ServerInstance::GetAiRiderRegistry()
+{
+  return _aiRiderRegistry;
+}
+
 registry::SystemContentRegistry& ServerInstance::GetSystemContentRegistry()
 {
   return _systemContentRegistry;
+}
+
+registry::WeatherRegistry& ServerInstance::GetWeatherRegistry()
+{
+  return _weatherRegistry;
 }
 
 registry::BreedingRegistry& ServerInstance::GetBreedingRegistry()

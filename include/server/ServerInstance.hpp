@@ -44,6 +44,7 @@
 #include "server/telemetry/Telemetry.hpp"
 
 #include <libserver/data/DataDirector.hpp>
+#include <libserver/registry/AiRiderRegistry.hpp>
 #include <libserver/registry/BreedingRegistry.hpp>
 #include <libserver/registry/CharacterRegistry.hpp>
 #include <libserver/registry/CourseRegistry.hpp>
@@ -56,6 +57,7 @@
 #include <libserver/registry/QuestRegistry.hpp>
 #include <libserver/registry/SpeedRegistry.hpp>
 #include <libserver/registry/SystemContentRegistry.hpp>
+#include <libserver/registry/WeatherRegistry.hpp>
 
 #include <spdlog/spdlog.h>
 
@@ -146,9 +148,17 @@ public:
   //! @returns Reference to the Magic registry.
   registry::MagicRegistry& GetMagicRegistry();
 
+  //! Returns reference to the AI rider registry.
+  //! @returns Reference to the AI rider registry.
+  registry::AiRiderRegistry& GetAiRiderRegistry();
+
   //! Returns reference to the system content registry.
   //! @returns Reference to the system content registry.
   registry::SystemContentRegistry& GetSystemContentRegistry();
+
+  //! Returns reference to the weather registry.
+  //! @returns Reference to the weather registry.
+  registry::WeatherRegistry& GetWeatherRegistry();
 
   //! Returns reference to the breeding registry.
   //! @returns Reference to the breeding registry.
@@ -322,12 +332,16 @@ private:
   registry::QuestRegistry _questRegistry;
   //! A registry of missions.
   registry::MissionRegistry _missionRegistry;
+  //! A registry of AI riders.
+  registry::AiRiderRegistry _aiRiderRegistry;
   //! The system content registry.
   registry::SystemContentRegistry _systemContentRegistry;
   //! A registry of breeding config data.
   registry::BreedingRegistry _breedingRegistry;
   //! A registry of speed config data.
   registry::SpeedRegistry _speedRegistry;
+  //! A registry of weather config data.
+  registry::WeatherRegistry _weatherRegistry;
 
   //! A chat system.
   ChatSystem _chatSystem;

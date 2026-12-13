@@ -41,6 +41,13 @@ namespace
 std::random_device rd;
 constexpr auto RanchLeaveSettleDelay = std::chrono::milliseconds(150);
 
+constexpr uint32_t RanchWeatherKey = 65;
+constexpr uint32_t RanchWeatherOff = 0;
+constexpr uint32_t InGameWeatherKey = 66;
+constexpr uint32_t ForceMatchWeatherKey = 67;
+constexpr uint32_t InGameWeatherNoSnow = static_cast<uint32_t>(-1);
+constexpr uint32_t ForceMatchWeatherNoSnow = 1;
+
 } // anon namespace
 
 LobbyNetworkHandler::LobbyNetworkHandler(
@@ -481,6 +488,70 @@ void LobbyNetworkHandler::NotifyCharacter(
   }
 }
 
+void LobbyNetworkHandler::NotifyWeatherPreference(
+  const data::Uid characterUid)
+{
+  try
+  {
+    const auto clientId = GetClientIdByCharacterUid(characterUid);
+
+    const auto& systemContent = _serverInstance.GetSystemContentRegistry();
+    protocol::AcCmdLCUpdateSystemContent notify{};
+    notify.systemContent.values = {
+      {RanchWeatherKey,
+        static_cast<uint32_t>(systemContent.GetValue(RanchWeatherKey).value_or(0))},
+      {InGameWeatherKey,
+        static_cast<uint32_t>(systemContent.GetValue(InGameWeatherKey).value_or(0))},
+      {ForceMatchWeatherKey,
+        static_cast<uint32_t>(systemContent.GetValue(ForceMatchWeatherKey).value_or(0))}};
+    ApplyWeatherPreference(notify.systemContent.values, characterUid);
+
+    _commandServer.QueueCommand<decltype(notify)>(
+      clientId,
+      [notify]()
+      {
+        return notify;
+      });
+  }
+  catch (const std::exception&)
+  {
+  }
+}
+
+void LobbyNetworkHandler::ApplyWeatherPreference(
+  std::unordered_map<uint32_t, uint32_t>& systemContentValues,
+  const data::Uid characterUid)
+{
+  bool weatherEnabled = true;
+
+  data::Uid settingsUid = data::InvalidUid;
+  const auto characterRecord = _serverInstance.GetDataDirector().GetCharacter(characterUid);
+  if (characterRecord.IsAvailable())
+  {
+    characterRecord.Immutable([&settingsUid](const data::Character& character)
+    {
+      settingsUid = character.settingsUid();
+    });
+  }
+
+  const auto settingsRecord = _serverInstance.GetDataDirector().GetSettings(settingsUid);
+  if (settingsRecord.IsAvailable())
+  {
+    settingsRecord.Immutable([&weatherEnabled](const data::Settings& settings)
+    {
+      weatherEnabled = settings.weatherEnabled();
+    });
+  }
+
+  if (weatherEnabled)
+    return;
+
+  // Ignore the system content: force no snow everywhere.
+  systemContentValues[RanchWeatherKey] = RanchWeatherOff;
+  systemContentValues[InGameWeatherKey] = InGameWeatherNoSnow;
+  systemContentValues[ForceMatchWeatherKey] = ForceMatchWeatherNoSnow;
+}
+
 void LobbyNetworkHandler::NotifyAchievementReward(
   const data::Uid characterUid)
 {
@@ -819,6 +890,7 @@ void LobbyNetworkHandler::SendLoginOK(ClientId clientId)
 
   // Populate system content values
   response.systemContent.values = _serverInstance.GetSystemContentRegistry().GetSystemContent();
+  ApplyWeatherPreference(response.systemContent.values, userCharacterUid);
   
   data::Uid characterMountUid{
     data::InvalidUid};
@@ -955,6 +1027,16 @@ void LobbyNetworkHandler::SendLoginOK(ClientId clientId)
       }
 
       characterMountUid = character.mountUid();
+
+      for (const auto& record : character.trainingRecords())
+      {
+        response.trainingProgression.mapProggressInfos.emplace_back(
+          protocol::LobbyCommandLoginOK::TrainingProgression::MapProgressInfo{
+            .mapBlockId = static_cast<uint16_t>(record.mapBlockId),
+            .gameMode = static_cast<protocol::GameMode>(record.gameMode),
+            .clearStage = static_cast<protocol::LobbyCommandLoginOK::TrainingProgression::MapProgressInfo::ClearStage>(
+              record.clearedDifficulty)});
+      }
     });
 
   // Get the mounted horse record and fill the protocol data.
@@ -1305,8 +1387,9 @@ void LobbyNetworkHandler::HandleMakeRoom(
 
       room.GetRoomDetails().npcDifficulty = command.unk3;
       room.GetRoomDetails().skillBracket = command.unk4;
-      // default to all courses
-      room.GetRoomDetails().courseId = 10002;
+      // Training always starts on the first map rather than a pool
+      // selection, so the waiting room doesn't show "All" for it.
+      room.GetRoomDetails().courseId = isTraining ? 1 : 10002;
 
       // Queue the master as a player.
       room.QueuePlayer(characterUid);
@@ -1664,6 +1747,35 @@ void LobbyNetworkHandler::HandleCreateNickname(
       return;
     }
 
+    // Create the new character.
+    userCharacter = _serverInstance.GetDataDirector().CreateCharacter();
+    if (not userCharacter)
+    {
+      throw std::runtime_error(
+        std::format("Failed to create character for user '{}'", clientContext.userName));
+    }
+
+    auto createdCharacterUid = data::InvalidUid;
+    userCharacter->Immutable([&createdCharacterUid](const data::Character& character)
+    {
+      createdCharacterUid = character.uid();
+    });
+
+    // Claim the name, the uniqueness check above might have raced with another claim.
+    const bool isNameClaimed = _serverInstance.GetDataDirector().GetDataSource().ClaimCharacterName(
+      createdCharacterUid,
+      command.nickname);
+
+    if (not isNameClaimed)
+    {
+      _serverInstance.GetDataDirector().GetCharacterCache().Delete(createdCharacterUid);
+
+      SendCreateNicknameCancel(
+        clientId,
+        protocol::AcCmdCLCreateNicknameCancel::Reason::DuplicateCharacterName);
+      return;
+    }
+
     // Create a new mount for the character.
     const auto mountRecord  = _serverInstance.GetDataDirector().CreateHorse();
     if (not mountRecord)
@@ -1681,14 +1793,6 @@ void LobbyNetworkHandler::HandleCreateNickname(
         registry::HorseRegistry::BuildDefaultHorse(horse, requestedHorseTid);
         mountUid = horse.uid();
       });
-
-    // Create the new character.
-    userCharacter = _serverInstance.GetDataDirector().CreateCharacter();
-    if (not userCharacter)
-    {
-      throw std::runtime_error(
-        std::format("Failed to create character for user '{}'", clientContext.userName));
-    }
 
     userCharacter->Mutable(
       [&userCharacterUid,
@@ -2428,11 +2532,18 @@ void LobbyNetworkHandler::HandleUpdateSystemContent(
   _serverInstance.GetSystemContentRegistry().SetValue(command.key, command.value);
 
   // Notify only the changed setting
-  protocol::AcCmdLCUpdateSystemContent notify{};
-  notify.systemContent.values = {{command.key, command.value}};
+  const bool isWeatherKey = command.key == RanchWeatherKey
+    || command.key == InGameWeatherKey
+    || command.key == ForceMatchWeatherKey;
 
-  for (const auto& connectedClientId : _clients | std::views::keys)
+  for (const auto& [connectedClientId, connectedClientContext] : _clients)
   {
+    protocol::AcCmdLCUpdateSystemContent notify{};
+    notify.systemContent.values = {{command.key, command.value}};
+
+    if (isWeatherKey)
+      ApplyWeatherPreference(notify.systemContent.values, connectedClientContext.characterUid);
+
     _commandServer.QueueCommand<decltype(notify)>(
       connectedClientId,
       [notify]()
@@ -2785,10 +2896,11 @@ void LobbyNetworkHandler::HandleRequestDailyQuestList(
       if (isDone)
         ++completedCount;
 
-      response.dailyQuests[i] = protocol::DailyQuest{questId, progress, rewardType, rewardId};
+      response.dailyQuests[i] = protocol::DailyQuest{
+        static_cast<uint16_t>(questId), progress, rewardType, rewardId};
       // Daily quests go into unk[2..4] (slots 0 and 1 are the two Repeatable quests).
       response.unk[i + 2] = protocol::Quest{
-        /*tid=*/questId,
+        /*tid=*/static_cast<uint16_t>(questId),
         /*member0=*/0,
         isDone ? protocol::Quest::Status::ReadyToClaim : protocol::Quest::Status::InProgress,
         /*progress=*/progress,

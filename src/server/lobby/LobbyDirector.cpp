@@ -267,6 +267,12 @@ void LobbyDirector::NotifyCharacter(
   _networkHandler->NotifyCharacter(characterUid, message);
 }
 
+void LobbyDirector::NotifyWeatherPreference(
+  const data::Uid characterUid)
+{
+  _networkHandler->NotifyWeatherPreference(characterUid);
+}
+
 void LobbyDirector::NotifyAchievementReward(
   const data::Uid characterUid)
 {

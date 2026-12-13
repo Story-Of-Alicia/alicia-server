@@ -29,6 +29,7 @@
 
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <unordered_set>
 
 namespace server
@@ -89,6 +90,8 @@ public:
   [[nodiscard]] Clock::time_point GetLoadingStartTimePoint() const noexcept;
   [[nodiscard]] Clock::time_point GetRaceStartTimePoint() const noexcept;
 
+  [[nodiscard]] uint64_t ToRaceClock(Clock::time_point timePoint) const noexcept;
+
   [[nodiscard]] Stage GetStage() const noexcept;
   [[nodiscard]] Clock::time_point GetStageTimeoutTimePoint() const noexcept;
 
@@ -97,6 +100,16 @@ public:
 
   [[nodiscard]] protocol::BonusCourseType GetBonusCourseType() const noexcept;
   void SetBonusCourseType(protocol::BonusCourseType type) noexcept;
+
+  [[nodiscard]] data::Uid GetBotControllerUid() const noexcept;
+
+  struct PendingDifficultyAdvance
+  {
+    uint8_t nextDifficulty{};
+    uint16_t mapBlockId{};
+  };
+  //! Returns and clears the pending difficulty advance, if any.
+  [[nodiscard]] std::optional<PendingDifficultyAdvance> TakePendingDifficultyAdvance() noexcept;
 
 private:
   void TickLoading();
@@ -114,6 +127,8 @@ private:
 public:
   // todo: this needs to be fixed
   void PickRandomItemFromDeck(tracker::RaceTracker::ItemDeck& deck);
+  void PrepareBots(uint8_t difficulty);
+  bool IsTraining() const;
 
 private:
   void PrepareItemDecks();
@@ -146,6 +161,10 @@ private:
 
   protocol::BonusCourseType _bonusCourseType{
     protocol::BonusCourseType::None};
+
+  data::Uid _botControllerUid{data::InvalidUid};
+
+  std::optional<PendingDifficultyAdvance> _pendingDifficultyAdvance{};
 
   RaceNetworkHandler& _raceNetworkHandler;
 };

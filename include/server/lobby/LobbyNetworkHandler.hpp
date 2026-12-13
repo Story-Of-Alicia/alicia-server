@@ -67,6 +67,11 @@ public:
     data::Uid characterUid,
     const std::string& message);
 
+  //! Resends the weather system content to the character,
+  //! respecting their weather preference.
+  void NotifyWeatherPreference(
+    data::Uid characterUid);
+
   void NotifyAchievementReward(
     data::Uid characterUid);
   void NotifyMatchmakeResult(
@@ -107,6 +112,12 @@ private:
   ClientContext& GetClientContext(
     ClientId clientId,
     bool requireAuthentication = true);
+
+  //! Overrides the weather system content with "no snow"
+  //! if the character disabled weather.
+  void ApplyWeatherPreference(
+    std::unordered_map<uint32_t, uint32_t>& systemContentValues,
+    data::Uid characterUid);
 
   void HandleNetworkTick() override;
   void HandleClientConnected(ClientId clientId) override;

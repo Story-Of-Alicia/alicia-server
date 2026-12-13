@@ -132,6 +132,8 @@ public:
   void NotifyCharacter(
     data::Uid characterUid,
     const std::string& message);
+  void NotifyWeatherPreference(
+    data::Uid characterUid);
 
   void NotifyAchievementReward(
     data::Uid characterUid);

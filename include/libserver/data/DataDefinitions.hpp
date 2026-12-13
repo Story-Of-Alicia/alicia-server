@@ -243,6 +243,7 @@ struct Settings
 
   dao::Field<uint32_t> age{};
   dao::Field<bool> hideAge{true};
+  dao::Field<bool> weatherEnabled{true};
 };
 
 //! User
@@ -328,7 +329,7 @@ struct Character
   dao::Field<std::vector<Uid>> characterEquipment{};
   
   dao::Field<std::vector<Uid>> horses{};
-  dao::Field<uint8_t> horseSlotCount{0u};
+  dao::Field<uint32_t> horseSlotCount{0u};
 
   dao::Field<std::set<Uid>> breedingWishlist{};
 
@@ -399,6 +400,14 @@ struct Character
   dao::Field<std::map<uint32_t, Mission>> missions{};
 
   dao::Field<std::vector<Uid>> quests{};
+
+  struct TrainingRecord
+  {
+    uint32_t mapBlockId{};
+    uint8_t gameMode{};
+    uint8_t clearedDifficulty{};
+  };
+  dao::Field<std::vector<TrainingRecord>> trainingRecords{};
 };
 
 struct Horse
@@ -565,7 +574,7 @@ struct Egg
 struct DailyQuestEntry
 {
   //! Template ID of the quest.
-  uint16_t questId{};
+  uint32_t questId{};
   //! Current progress toward the quest's successValue.
   uint32_t progress{};
 };
@@ -574,9 +583,9 @@ struct DailyQuestGroup
 {
   dao::Field<Uid> uid{InvalidUid};
   //! Reward entry ID shared by all 3 quests, references quests.rewards in quests.yaml.
-  dao::Field<uint8_t> rewardId{};
+  dao::Field<uint32_t> rewardId{};
   //! Reward type shared by all 3 quests: 1 = carrots, 2 = exp.
-  dao::Field<uint8_t> rewardType{};
+  dao::Field<uint32_t> rewardType{};
   //! Accumulated quest reward points. References QuestRewardPoint thresholds in quests.yaml.
   dao::Field<uint32_t> rewardPoints{};
   //! Whether the daily quest carrot reward has been claimed today.
