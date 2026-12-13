@@ -176,12 +176,6 @@ RanchDirector::RanchDirector(ServerInstance& serverInstance)
       HandleChat(clientId, command);
     });
 
-  _commandServer.RegisterCommandHandler<protocol::AcCmdCRAchievementUpdateProperty>(
-    [this](ClientId clientId, const auto& command)
-    {
-      HandleAchievementUpdateProperty(clientId, command);
-    });
-
   _commandServer.RegisterCommandHandler<protocol::AcCmdCRRanchSnapshot>(
     [this](ClientId clientId, const auto& message)
     {
@@ -7838,7 +7832,51 @@ void RanchDirector::HandleGiveupQuest(
   ClientId clientId,
   const protocol::AcCmdCRGiveupQuest& command)
 {
-  //TODO: implement logic
+  const auto& clientContext = GetClientContext(clientId);
+  auto& dataDirector = _serverInstance.GetDataDirector();
+  const auto characterRecord = dataDirector.GetCharacter(clientContext.characterUid);
+
+  data::Uid droppedQuestUid = data::InvalidUid;
+  characterRecord.Immutable([&dataDirector, &droppedQuestUid, questId = command.questId](
+    const data::Character& character)
+  {
+    const auto questRecords = dataDirector.GetQuestCache().Get(character.quests());
+    if (not questRecords)
+      return;
+
+    for (const auto& questRecord : *questRecords)
+    {
+      questRecord.Immutable([&droppedQuestUid, questId](const data::Quest& quest)
+      {
+        if (quest.questId() == questId
+          && quest.isCompleted() != data::Quest::Status::Completed)
+          droppedQuestUid = quest.uid();
+      });
+
+      if (droppedQuestUid != data::InvalidUid)
+        break;
+    }
+  });
+
+  if (droppedQuestUid == data::InvalidUid)
+  {
+    spdlog::warn("HandleGiveupQuest: Character {} has no active quest {} to give up",
+      clientContext.characterUid, command.questId);
+
+    _commandServer.QueueCommand<protocol::AcCmdCRGiveupQuestCancel>(
+      clientId,
+      []()
+      {
+        return protocol::AcCmdCRGiveupQuestCancel{};
+      });
+    return;
+  }
+
+  characterRecord.Mutable([droppedQuestUid](data::Character& character)
+  {
+    std::erase(character.quests(), droppedQuestUid);
+  });
+  dataDirector.GetQuestCache().Delete(droppedQuestUid);
 
   protocol::AcCmdCRGiveupQuestOK response{
     .questId = command.questId
@@ -7994,29 +8032,6 @@ void RanchDirector::HandleRequestUser(
   response.ranchUid = command.ranchUid;
 
   _commandServer.QueueCommand<decltype(response)>(clientId, [response](){ return response; });
-}
-
-void RanchDirector::HandleAchievementUpdateProperty(
-  const ClientId clientId,
-  const protocol::AcCmdCRAchievementUpdateProperty& command)
-{
-  const auto& clientContext = GetClientContext(clientId);
-
-  spdlog::debug(
-    "Character {} reported achievement property {} = '{}'",
-    clientContext.characterUid,
-    static_cast<uint16_t>(command.achievementEvent),
-    command.achievementValue);
-
-  // Fire-and-forget; the client expects no response.
-  const auto userAchvEvent =
-    static_cast<registry::UserAchvEvent>(command.achievementEvent);
-
-  GetServerInstance().GetGameEventSystem().ReportAchievement(
-    clientContext.characterUid,
-    GameEvent::Origin::Ranch,
-    userAchvEvent,
-    command.achievementValue);
 }
 
 void RanchDirector::SendDailyQuestNotificationToCharacter(
@@ -8289,6 +8304,18 @@ void RanchDirector::HandleUpdateAchievementProperty(
   const protocol::AcCmdCRAchievementUpdateProperty& command)
 {
   const auto& clientContext = GetClientContext(clientId);
+
+  spdlog::debug(
+    "Character {} reported achievement property {} = '{}'",
+    clientContext.characterUid,
+    command.propertyKey,
+    command.propertyValue);
+
+  GetServerInstance().GetGameEventSystem().ReportAchievement(
+    clientContext.characterUid,
+    GameEvent::Origin::Ranch,
+    static_cast<registry::UserAchvEvent>(command.propertyKey),
+    command.propertyValue);
 
   // TODO: support other fields
   if (command.propertyKey != 45 or command.propertyValue != "nil")

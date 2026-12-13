@@ -1366,19 +1366,22 @@ void RaceNetworkHandler::HandleAchievementUpdateProperty(
   spdlog::debug(
     "Character {} reported achievement property {} = '{}'",
     clientContext.characterUid,
-    static_cast<uint16_t>(command.achievementEvent),
-    command.achievementValue);
+    static_cast<uint16_t>(command.propertyKey),
+    command.propertyValue);
 
   const auto userAchvEvent =
-    static_cast<registry::UserAchvEvent>(command.achievementEvent);
+    static_cast<registry::UserAchvEvent>(command.propertyKey);
 
   auto gameMode = registry::GameModeFlag::None;
+  bool inTrainingRace = false;
   {
     std::scoped_lock lock(_raceInstancesMutex);
     try
     {
-      const auto& parameters = GetRaceInstance(clientContext, false).GetParameters();
+      auto& raceInstance = GetRaceInstance(clientContext, false);
+      const auto& parameters = raceInstance.GetParameters();
       gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode);
+      inTrainingRace = raceInstance.IsTraining();
     }
     catch (const std::exception&)
     {
@@ -1390,8 +1393,9 @@ void RaceNetworkHandler::HandleAchievementUpdateProperty(
     clientContext.characterUid,
     GameEvent::Origin::Race,
     userAchvEvent,
-    command.achievementValue,
-    gameMode);
+    command.propertyValue,
+    gameMode,
+    inTrainingRace);
 }
 
 void RaceNetworkHandler::HandleLeaveRoom(ClientId clientId)
@@ -2424,12 +2428,17 @@ void RaceNetworkHandler::HandleRequestSpur(
 
   racer.starPointValue -= gameModeTemplate.spurConsumeStarPoints;
 
-  GetServerInstance().GetGameEventBus().Fire({
-    .userAchvEvent = registry::UserAchvEvent::SpurUsed,
-    .function = registry::Function::True,
-    .origin = GameEvent::Origin::Race,
-    .characterUid = clientContext.characterUid,
-    .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode)});
+  if (not racer.IsBot())
+  {
+    const auto& parameters = raceInstance.GetParameters();
+    GetServerInstance().GetGameEventBus().Fire({
+      .userAchvEvent = registry::UserAchvEvent::SpurUsed,
+      .function = registry::Function::True,
+      .origin = GameEvent::Origin::Race,
+      .characterUid = clientContext.characterUid,
+      .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
+      .inTrainingRace = raceInstance.IsTraining()});
+  }
 
   protocol::AcCmdCRRequestSpurOK response{
     .characterOid = command.characterOid,
@@ -2522,12 +2531,17 @@ void RaceNetworkHandler::HandleHurdleClearResult(
       // Update boost gauge
       starPointResponse.starPointValue = racer.starPointValue;
 
-      GetServerInstance().GetGameEventBus().Fire({
-        .userAchvEvent = registry::UserAchvEvent::PerfectJumpCount,
-        .function = registry::Function::PerfectJump,
-        .origin = GameEvent::Origin::Race,
-        .characterUid = clientContext.characterUid,
-        .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode)});
+      if (not racer.IsBot())
+      {
+        const auto& parameters = raceInstance.GetParameters();
+        GetServerInstance().GetGameEventBus().Fire({
+          .userAchvEvent = registry::UserAchvEvent::PerfectJumpCount,
+          .function = registry::Function::PerfectJump,
+          .origin = GameEvent::Origin::Race,
+          .characterUid = clientContext.characterUid,
+          .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
+          .inTrainingRace = raceInstance.IsTraining()});
+      }
 
       break;
     }
@@ -3611,7 +3625,7 @@ void RaceNetworkHandler::HandleUserRaceItemGet(
       const auto itemType = eventItem.itemType;
 
       raceInstance.GetTracker().RemoveEventItem(clientContext.characterUid, command.itemDeckId);
-      racer.trackedDecks.erase(command.itemDeckId);
+      senderRacer.trackedDecks.erase(command.itemDeckId);
 
       const protocol::AcCmdGameQuestItemGet questItemGet{
         .characterOid = command.characterOid,
@@ -3627,7 +3641,8 @@ void RaceNetworkHandler::HandleUserRaceItemGet(
         .origin = GameEvent::Origin::Race,
         .characterUid = clientContext.characterUid,
         .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
-        .value = qTemId});
+        .value = qTemId,
+        .inTrainingRace = raceInstance.IsTraining()});
 
       return;
     }
@@ -4215,7 +4230,7 @@ void RaceNetworkHandler::HandleActivateSkillEffect(
 
       auto& racers = raceInstance.GetTracker().GetRacers();
       const auto attackerIter = race::MagicSystem::FindRacerByOid(racers, command.attackerOid);
-      if (attackerIter != racers.end())
+      if (attackerIter != racers.end() && not attackerIter->second.IsBot())
       {
         const auto& parameters = raceInstance.GetParameters();
         GetServerInstance().GetGameEventBus().Fire({
@@ -4223,7 +4238,8 @@ void RaceNetworkHandler::HandleActivateSkillEffect(
           .function = registry::Function::FireballAttack,
           .origin = GameEvent::Origin::Race,
           .characterUid = attackerIter->first,
-          .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode)});
+          .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
+          .inTrainingRace = raceInstance.IsTraining()});
       }
     }
   }
@@ -5142,7 +5158,8 @@ void RaceNetworkHandler::HandleMissionEvent(
         .origin = GameEvent::Origin::Race,
         .characterUid = clientContext.characterUid,
         .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
-        .value = parameters.missionId});
+        .value = parameters.missionId,
+        .inTrainingRace = raceInstance.IsTraining()});
 
       break;
     }
@@ -5260,7 +5277,8 @@ void RaceNetworkHandler::HandleGameQuestItemGet(
     .origin = GameEvent::Origin::Race,
     .characterUid = clientContext.characterUid,
     .gameMode = GameEventSystem::ToGameModeFlag(parameters.gameMode, parameters.teamMode),
-    .value = qTemId});
+    .value = qTemId,
+    .inTrainingRace = raceInstance.IsTraining()});
 }
 
 } // namespace server

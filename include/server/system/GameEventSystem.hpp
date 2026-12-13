@@ -55,12 +55,14 @@ public:
   //! @param achievementEvent Reported category, as sent by the client.
   //! @param achievementValue Textual value the client sent alongside it.
   //! @param gameMode Game mode the report occurred in, if applicable.
+  //! @param inTrainingRace Whether the report occurred in a training race.
   void ReportAchievement(
     data::Uid characterUid,
     GameEvent::Origin origin,
     registry::UserAchvEvent achievementEvent,
     std::string_view achievementValue,
-    registry::GameModeFlag gameMode = registry::GameModeFlag::None);
+    registry::GameModeFlag gameMode = registry::GameModeFlag::None,
+    bool inTrainingRace = false);
 
   //! Converts a protocol GameMode + TeamMode pair to the matching GameModeFlag
   //! @param gameMode Speed or Magic.

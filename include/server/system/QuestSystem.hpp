@@ -74,6 +74,8 @@ private:
     registry::GameModeFlag questFlag,
     registry::GameModeFlag eventMode);
 
+  static bool IsCountedInTraining(const GameEvent& event);
+
   static uint32_t GetProgressIncrement(
     registry::Function function,
     const GameEvent& event);

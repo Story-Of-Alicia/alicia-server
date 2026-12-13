@@ -46,6 +46,9 @@ struct GameEvent
   registry::GameModeFlag gameMode{registry::GameModeFlag::None};
   //! Optional scalar payload (map ID, distance. etc...).
   uint32_t value{};
+  //! Whether the event happened in a training race (time attack or against AI bots).
+  //! Listeners decide which events still count there.
+  bool inTrainingRace{false};
 };
 
 //! The event bus game systems fire domain events into and subscribe to.

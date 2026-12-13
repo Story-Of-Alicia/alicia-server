@@ -90,7 +90,8 @@ void GameEventSystem::ReportAchievement(
   const GameEvent::Origin origin,
   const registry::UserAchvEvent achievementEvent,
   const std::string_view achievementValue,
-  const registry::GameModeFlag gameMode)
+  const registry::GameModeFlag gameMode,
+  const bool inTrainingRace)
 {
   if (IsReportedNatively(achievementEvent))
     return;
@@ -101,7 +102,8 @@ void GameEventSystem::ReportAchievement(
     .origin = origin,
     .characterUid = characterUid,
     .gameMode = gameMode,
-    .value = ParseAchievementPropertyValue(achievementValue)});
+    .value = ParseAchievementPropertyValue(achievementValue),
+    .inTrainingRace = inTrainingRace});
 }
 
 registry::GameModeFlag GameEventSystem::ToGameModeFlag(

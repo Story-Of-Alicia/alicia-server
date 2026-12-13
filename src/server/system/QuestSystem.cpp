@@ -77,6 +77,30 @@ bool QuestSystem::Matches(
   return quest.functionValue == 0 || quest.functionValue == event.value;
 }
 
+bool QuestSystem::IsCountedInTraining(const GameEvent& event)
+{
+  switch (event.userAchvEvent)
+  {
+    // Spurring.
+    case registry::UserAchvEvent::SpurUsed:
+    // Jumping.
+    case registry::UserAchvEvent::PerfectJumpCount:
+    case registry::UserAchvEvent::GoodJumpCount:
+    // Sliding.
+    case registry::UserAchvEvent::SlidingCount:
+    case registry::UserAchvEvent::MaxSlidingTime:
+    // Gliding.
+    case registry::UserAchvEvent::GlidingCount:
+    case registry::UserAchvEvent::MaxGlidingTime:
+    case registry::UserAchvEvent::GlidingDistance:
+    case registry::UserAchvEvent::MaxGlidingDistance:
+      return true;
+
+    default:
+      return false;
+  }
+}
+
 uint32_t QuestSystem::GetProgressIncrement(
   const registry::Function function,
   const GameEvent& event)
@@ -334,6 +358,9 @@ std::vector<protocol::AcCmdRCUpdateQuestNotify> QuestSystem::OnRegularQuestEvent
 void QuestSystem::HandleGameEvent(const GameEvent& event)
 {
   if (event.userAchvEvent == registry::UserAchvEvent::None)
+    return;
+
+  if (event.inTrainingRace && not IsCountedInTraining(event))
     return;
 
   const auto notifies = OnQuestEvent(event.characterUid, event);

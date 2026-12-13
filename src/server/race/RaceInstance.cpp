@@ -379,6 +379,7 @@ void RaceInstance::Stop()
   // subscribed to the game event bus.
   {
     auto& gameEventBus = _raceNetworkHandler.GetServerInstance().GetGameEventBus();
+    const bool inTrainingRace = IsTraining();
     const auto gameModeFlag = GameEventSystem::ToGameModeFlag(_parameters.gameMode, _parameters.teamMode);
 
     for (std::size_t index = 0; index < raceResult.scores.size(); ++index)
@@ -399,7 +400,8 @@ void RaceInstance::Stop()
         .function = registry::Function::True,
         .origin = GameEvent::Origin::Race,
         .characterUid = characterUid,
-        .gameMode = gameModeFlag});
+        .gameMode = gameModeFlag,
+        .inTrainingRace = inTrainingRace});
 
       gameEventBus.Fire({
         .userAchvEvent = registry::UserAchvEvent::RaceCompleted,
@@ -407,7 +409,8 @@ void RaceInstance::Stop()
         .origin = GameEvent::Origin::Race,
         .characterUid = characterUid,
         .gameMode = gameModeFlag,
-        .value = static_cast<uint32_t>(this->GetMapBlockId())});
+        .value = static_cast<uint32_t>(this->GetMapBlockId()),
+        .inTrainingRace = inTrainingRace});
 
       // Top 3 finishers, by placement order already established by the sort above.
       if (index < 3)
@@ -419,7 +422,8 @@ void RaceInstance::Stop()
           .function = registry::Function::PrizeWinnerForLowLevel,
           .origin = GameEvent::Origin::Race,
           .characterUid = characterUid,
-          .gameMode = winGameModeFlag});
+          .gameMode = winGameModeFlag,
+          .inTrainingRace = inTrainingRace});
 
         gameEventBus.Fire({
           .userAchvEvent = registry::UserAchvEvent::RaceCompleted,
@@ -427,7 +431,8 @@ void RaceInstance::Stop()
           .origin = GameEvent::Origin::Race,
           .characterUid = characterUid,
           .gameMode = winGameModeFlag,
-          .value = _parameters.mapBlockId});
+          .value = _parameters.mapBlockId,
+          .inTrainingRace = inTrainingRace});
       }
 
       if (_parameters.teamMode == protocol::TeamMode::Team && score.teamColor == winningTeam)
@@ -437,7 +442,8 @@ void RaceInstance::Stop()
           .function = registry::Function::TeamWin,
           .origin = GameEvent::Origin::Race,
           .characterUid = characterUid,
-          .gameMode = gameModeFlag});
+          .gameMode = gameModeFlag,
+          .inTrainingRace = inTrainingRace});
       }
     }
   }
@@ -1527,6 +1533,9 @@ void RaceInstance::PrepareQuestItems()
 void RaceInstance::AssignQuestItemsToRacers()
 {
   if (_questItemPools.empty())
+    return;
+
+  if (IsTraining())
     return;
 
   const auto& offset = _mapBlockInfo.offset;
