@@ -1026,7 +1026,9 @@ constexpr auto DailyQuestGroupColumns = std::to_array<Column>({
   {"rewardId"},
   {"rewardType"},
   {"rewardPoints"},
-  {"carrotsClaimed"}});
+  {"carrotsClaimed"},
+  {"rewardClaimed"},
+  {"lastResetAt"}});
 
 pqxx::params DailyQuestGroupParams(
   const data::DailyQuestGroup& group)
@@ -1035,7 +1037,9 @@ pqxx::params DailyQuestGroupParams(
     WriteField(group.rewardId()),
     WriteField(group.rewardType()),
     WriteField(group.rewardPoints()),
-    WriteField(group.carrotsClaimed()));
+    WriteField(group.carrotsClaimed()),
+    WriteField(group.rewardClaimed()),
+    WriteField(group.lastResetAt()));
 }
 
 constexpr auto MailColumns = std::to_array<Column>({
@@ -2540,6 +2544,8 @@ void PqDataSource::RetrieveDailyQuestGroup(
   ReadField(row, "rewardType", group.rewardType);
   ReadField(row, "rewardPoints", group.rewardPoints);
   ReadField(row, "carrotsClaimed", group.carrotsClaimed);
+  ReadField(row, "rewardClaimed", group.rewardClaimed);
+  ReadField(row, "lastResetAt", group.lastResetAt);
   group.quests = ReadDailyQuestEntries(query, uid);
 }
 

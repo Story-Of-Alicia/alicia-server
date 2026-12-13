@@ -143,7 +143,9 @@ create table "data"."dailyQuestGroup"
     "rewardId" "data"."uint32" not null default 0,
     "rewardType" "data"."uint32" not null default 0,
     "rewardPoints" "data"."uint32" not null default 0,
-    "carrotsClaimed" boolean not null default false
+    "carrotsClaimed" boolean not null default false,
+    "rewardClaimed" boolean not null default false,
+    "lastResetAt" bigint not null default 0
 );
 
 alter sequence "data"."dailyQuestGroupUidSeq" owned by "data"."dailyQuestGroup"."uid";
