@@ -29,6 +29,7 @@
 #include <array>
 #include <chrono>
 #include <map>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -143,6 +144,7 @@ public:
       uint32_t presetId{};
       uint32_t aiDifficulty{};
       uint32_t aiType{};
+      std::string name{};
     };
     std::optional<BotConfig> botConfig{};
 

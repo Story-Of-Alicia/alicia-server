@@ -691,15 +691,11 @@ void RaceNetworkHandler::RefreshBotsForDifficulty(
     if (not racer.IsBot())
       continue;
 
-    const auto& preset = GetServerInstance()
-      .GetAiRiderRegistry()
-      .GetPresetById(racer.botConfig->presetId);
-
     const protocol::Racer aiRacerProto{
       .level = 1,
       .oid = racer.oid,
       .uid = botUid,
-      .name = preset.name,
+      .name = racer.botConfig->name,
       .teamColor = protocol::TeamColor::None,
       .isHidden = false,
       .isNPC = true,
@@ -1752,11 +1748,7 @@ void RaceNetworkHandler::HandleStartRace(
 
         if (racer.IsBot())
         {
-          const auto& preset = GetServerInstance()
-            .GetAiRiderRegistry()
-            .GetPresetById(racer.botConfig->presetId);
-
-          protocolRacer.name = preset.name;
+          protocolRacer.name = racer.botConfig->name;
           protocolRacer.controllerOid = humanRacerOid;
           protocolRacer.aiRiderId = racer.botConfig->presetId;
         }

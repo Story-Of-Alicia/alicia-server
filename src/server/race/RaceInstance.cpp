@@ -147,10 +147,6 @@ void RaceInstance::Stop()
     // Bots have no character record; they are listed but get no rewards.
     if (racer.IsBot())
     {
-      const auto& preset = _raceNetworkHandler.GetServerInstance()
-        .GetAiRiderRegistry()
-        .GetPresetById(racer.botConfig->presetId);
-
       auto& score = raceResult.scores.emplace_back();
       if (racer.state != State::Disconnected)
         score.bitset = protocol::AcCmdRCRaceResultNotify::ScoreInfo::Bitset::Connected;
@@ -159,7 +155,7 @@ void RaceInstance::Stop()
         : tracker::InvalidCourseTime;
       score.teamColor = racer.team;
       score.uid = characterUid;
-      score.name = preset.name;
+      score.name = racer.botConfig->name;
       score.level = 1;
       continue;
     }
@@ -1266,6 +1262,20 @@ void RaceInstance::PrepareBots(uint8_t difficulty)
     ? 0
     : std::min(botPresets.size(), MaxRacers - humanCount);
 
+  std::string humanName;
+  if (_botControllerUid != data::InvalidUid)
+  {
+    const auto characterRecord = _raceNetworkHandler.GetServerInstance().GetDataDirector().GetCharacter(
+      _botControllerUid);
+    if (characterRecord.IsAvailable())
+    {
+      characterRecord.Immutable([&humanName](const data::Character& character)
+      {
+        humanName = character.name();
+      });
+    }
+  }
+
   static constexpr data::Uid BotUidBase = 0xF0000000u;
 
   for (size_t i = 0; i < count; ++i)
@@ -1283,7 +1293,10 @@ void RaceInstance::PrepareBots(uint8_t difficulty)
     racer.botConfig = tracker::RaceTracker::Racer::BotConfig{
       .presetId = preset.id,
       .aiDifficulty = difficulty,
-      .aiType = preset.aiType};
+      .aiType = preset.aiType,
+      .name = preset.name == humanName
+        ? std::format("({})", preset.name)
+        : preset.name};
 
     _raceNetworkHandler.ApplyMountEquipmentStats(racer, preset.equipmentTids);
   }
