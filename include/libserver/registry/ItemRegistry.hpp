@@ -237,8 +237,8 @@ public:
   void ReadConfig(const std::filesystem::path& configPath) override;
   void Clear() override;
 
-  [[nodiscard]] std::optional<Item> GetItem(uint32_t tid);
-  [[nodiscard]] std::unordered_map<uint32_t, Item> GetItems();
+  [[nodiscard]] std::optional<Item> GetItem(uint32_t tid) const;
+  [[nodiscard]] const std::unordered_map<uint32_t, Item> GetItems();
   [[nodiscard]] std::optional<Package> GetPackage(uint32_t packageId);
   [[nodiscard]] std::unordered_map<uint32_t, Package> GetPackages();
 

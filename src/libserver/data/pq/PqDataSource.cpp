@@ -1257,6 +1257,30 @@ void WriteCharacterRelations(
       "as \"progress\" (\"missionKey\", \"position\", \"id\", \"value\")",
       pqxx::params(uid, progressMissionKeys, progressPositions, progressIds, progressValues));
   }
+
+  DeleteRecord(query, "characterTrainingRecord", "characterUid", uid);
+  std::vector<uint32_t> trainingMapBlockIds;
+  std::vector<uint32_t> trainingGameModes;
+  std::vector<uint32_t> trainingClearedDifficulties;
+  for (const auto& record : character.trainingRecords())
+  {
+    trainingMapBlockIds.emplace_back(record.mapBlockId);
+    trainingGameModes.emplace_back(record.gameMode);
+    trainingClearedDifficulties.emplace_back(record.clearedDifficulty);
+  }
+
+  if (not trainingMapBlockIds.empty())
+  {
+    // A duplicate record keeps the highest cleared difficulty.
+    query.exec(
+      "insert into \"data\".\"characterTrainingRecord\" "
+      "(\"characterUid\", \"mapBlockId\", \"gameMode\", \"clearedDifficulty\") "
+      "select $1, \"mapBlockId\", \"gameMode\", max(\"clearedDifficulty\") "
+      "from unnest($2::bigint[], $3::bigint[], $4::bigint[]) "
+      "as \"record\" (\"mapBlockId\", \"gameMode\", \"clearedDifficulty\") "
+      "group by \"mapBlockId\", \"gameMode\"",
+      pqxx::params(uid, trainingMapBlockIds, trainingGameModes, trainingClearedDifficulties));
+  }
 }
 
 //! Writes the character, except for its name, and its relations.
@@ -1392,6 +1416,22 @@ void ReadCharacterRelations(
         .value = FieldOf(row, "value").as<uint32_t>()});
   }
   character.missions = std::move(missions);
+
+  std::vector<data::Character::TrainingRecord> trainingRecords;
+  const auto trainingResult = query.exec(
+    "select \"mapBlockId\", \"gameMode\", \"clearedDifficulty\" "
+    "from \"data\".\"characterTrainingRecord\" "
+    "where \"characterUid\" = $1 "
+    "order by \"mapBlockId\", \"gameMode\"",
+    pqxx::params(uid));
+  for (const auto& row : trainingResult)
+  {
+    trainingRecords.emplace_back(data::Character::TrainingRecord{
+      .mapBlockId = FieldOf(row, "mapBlockId").as<uint32_t>(),
+      .gameMode = static_cast<uint8_t>(FieldOf(row, "gameMode").as<uint32_t>()),
+      .clearedDifficulty = static_cast<uint8_t>(FieldOf(row, "clearedDifficulty").as<uint32_t>())});
+  }
+  character.trainingRecords = std::move(trainingRecords);
 }
 
 void WriteStorageItemContents(

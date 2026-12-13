@@ -659,3 +659,12 @@ create table "data"."characterMissionProgress"
     foreign key ("characterUid", "missionKey")
         references "data"."characterMission" ("characterUid", "missionKey") on delete cascade
 );
+
+create table "data"."characterTrainingRecord"
+(
+    "characterUid" "data"."uint32" not null references "data"."character" ("uid") on delete cascade,
+    "mapBlockId" "data"."uint32" not null,
+    "gameMode" "data"."uint32" not null check ("gameMode" < 256),
+    "clearedDifficulty" "data"."uint32" not null check ("clearedDifficulty" < 256),
+    primary key ("characterUid", "mapBlockId", "gameMode")
+);
