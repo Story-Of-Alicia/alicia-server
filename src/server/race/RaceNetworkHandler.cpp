@@ -2444,16 +2444,7 @@ void RaceNetworkHandler::ScheduleHorseInjury(
   const bool isInjuryPossible = roll < chancePerMille;
 
   if (not isInjuryPossible)
-  {
-    spdlog::debug(
-      "Racer '{}' horse '{}' (luck {}) can not get injured this race (rolled {} against {} per mille)",
-      racer.oid,
-      horse.uid(),
-      luck,
-      roll,
-      chancePerMille);
     return;
-  }
 
   // The first play event that can injure the horse from 30 to 149 seconds
   // into the race does.
@@ -2461,15 +2452,6 @@ void RaceNetworkHandler::ScheduleHorseInjury(
   const uint32_t delaySeconds = delayDist(randomEngine);
   racer.injuryTimePoint = std::chrono::steady_clock::now()
     + std::chrono::seconds(delaySeconds);
-
-  spdlog::debug(
-    "Racer '{}' horse '{}' (luck {}) can get injured this race from {} seconds in (rolled {} against {} per mille)",
-    racer.oid,
-    horse.uid(),
-    luck,
-    delaySeconds,
-    roll,
-    chancePerMille);
 }
 
 void RaceNetworkHandler::HandleMountInjuryPlayEvent(
@@ -2552,13 +2534,6 @@ void RaceNetworkHandler::TryInjureHorse(
   // At most one injury per race.
   racer.injuryTimePoint.reset();
   racer.injuredHorse = true;
-
-  spdlog::debug(
-    "Racer '{}' (uid '{}') injured their horse ({}) on play event {}",
-    racer.oid,
-    characterUid,
-    injury,
-    playEvent);
 
   this->Broadcast(raceInstance, notify);
 }
