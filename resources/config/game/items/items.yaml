@@ -15280,6 +15280,7 @@ collection:
   shopInfo:
     isPurchasable: true
     moneyType: 0
+    goodsType: 2
     priceRanges:
     - range: 1
       price: 10000
@@ -15296,6 +15297,7 @@ collection:
   shopInfo:
     isPurchasable: true
     moneyType: 0
+    goodsType: 2
     priceRanges:
     - range: 1
       price: 10000

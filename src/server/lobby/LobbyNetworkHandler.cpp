@@ -2520,16 +2520,40 @@ void LobbyNetworkHandler::HandleUpdateSystemContent(
     clientContext.characterUid);
 
   bool hasPermission = false;
-  characterRecord.Immutable([&hasPermission](const data::Character& character)
+  std::string characterName;
+  characterRecord.Immutable([&hasPermission, &characterName](const data::Character& character)
   {
-    hasPermission = character.role() != data::Character::Role::User;
+    characterName = character.name();
+    hasPermission = character.role() != data::Character::Role::User
+      && character.staffRank() >= data::Character::StaffRank::Admin;
   });
 
   if (not hasPermission)
+  {
+    spdlog::warn(
+      "User '{}' (character '{}', uid {}) tried to change system content {} to {} without Admin rank",
+      clientContext.userName,
+      characterName,
+      clientContext.characterUid,
+      command.key,
+      command.value);
     return;
+  }
+
+  auto& systemContentRegistry = _serverInstance.GetSystemContentRegistry();
+  const auto previousValue = systemContentRegistry.GetValue(command.key);
 
   // Set system content setting
-  _serverInstance.GetSystemContentRegistry().SetValue(command.key, command.value);
+  systemContentRegistry.SetValue(command.key, command.value);
+
+  spdlog::info(
+    "User '{}' (character '{}', uid {}) changed system content {}: {} -> {}",
+    clientContext.userName,
+    characterName,
+    clientContext.characterUid,
+    command.key,
+    previousValue ? std::to_string(*previousValue) : std::string("unset"),
+    command.value);
 
   // Notify only the changed setting
   const bool isWeatherKey = command.key == RanchWeatherKey
