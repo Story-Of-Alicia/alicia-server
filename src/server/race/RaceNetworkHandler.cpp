@@ -1635,7 +1635,7 @@ void RaceNetworkHandler::HandleStartRace(
         auto& gen = server::util::GetRandomEngine();
         std::uniform_int_distribution<uint32_t> chanceDist(1, 100);
 
-        constexpr uint32_t BonusCourseChance = 25;
+        constexpr uint32_t BonusCourseChance = 50;
         const bool isBonusCourse = chanceDist(gen) <= BonusCourseChance;
         if (isBonusCourse)
         {
