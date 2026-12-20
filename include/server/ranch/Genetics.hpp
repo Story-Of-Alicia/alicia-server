@@ -109,18 +109,22 @@ public:
     uint8_t type{0};
     uint8_t level{0};  // 1 when the foal has a potential, else 0
     uint8_t value{0};  // Always 0 for newborns
+    uint32_t growthType{0};
   };
 
-  //! Calculates whether foal has a potential and what type.
-  //! Base 5% chance + coat star bonus + parent potential bonus
+  //! Calculates whether foal has a potential and what type: a chance for a new random
+  //! potential from base + coat rarity + lineage. The parents' potential types are not inherited.
+  //! The growth type is always derived from the parents' and grandparents' growth types.
   //! @param mareUid Mare's UID
   //! @param stallionUid Stallion's UID
-  //! @param foalSkinTid Foal's skin TID (determines star bonus)
+  //! @param foalSkinTid Foal's skin TID (determines the coat rarity bonus)
+  //! @param foalLineage Foal's lineage (1-9)
   //! @returns Potential result
   PotentialResult CalculateFoalPotential(
     data::Uid mareUid,
     data::Uid stallionUid,
-    data::Tid foalSkinTid);
+    data::Tid foalSkinTid,
+    uint32_t foalLineage);
 
   //! Calculates lineage score based on coat matching with parents and grandparents.
   //! Base lineage is 1. +2 for each parent with matching coat, +1 for each grandparent with matching coat.

@@ -492,6 +492,7 @@ struct Horse
     //! A potential value represents the intensity of the
     //! potential.
     dao::Field<uint32_t> value{0u};
+    dao::Field<uint32_t> growthType{0u};
   } potential{};
 
   dao::Field<uint32_t> luckState{0u};

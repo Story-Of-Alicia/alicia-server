@@ -61,6 +61,39 @@ potentialGrowth:
   - type: 30
     weights: [3.0, 3.0, 3.0, 5.0, 32.0, 10.0, 5.0, 4.0, 5.0, 30.0]
 
+potentialGrowthTiers:
+  - name: D             # (10)
+    baseWeight: 8
+    types: [1]
+  - name: C             # (37-47)
+    baseWeight: 32
+    types: [2, 3, 20, 24, 25, 26, 27]
+  - name: B             # (50-66)
+    baseWeight: 40
+    types: [5, 6, 7, 8, 9, 12, 13, 14, 15, 19, 22]
+  - name: A             # (67-75)
+    baseWeight: 15
+    types: [16, 17, 21, 28, 29, 30]
+  - name: S             # (82-100)
+    baseWeight: 5
+    types: [4, 10, 11, 18, 23]
+
+potentialGrowthInheritance:
+  lineageChance: 60
+  parentWeight: 35
+  grandparentWeight: 7.5
+  unknownTier: B        # tier assumed for ancestors without a growth type
+  driftDown: 35
+  driftSame: 50
+  driftUp: 15
+  copyChance: 50
+
+potentialAcquisition:
+  newBase: 5
+  newPerLineage: 1
+  newCoatUncommon: 5
+  newCoatRare: 10
+
 # Potential level exp thresholds from PotentialLevelInfo
 potentialLevels:
   - level: 1

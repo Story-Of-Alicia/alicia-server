@@ -24,6 +24,8 @@
 
 #include <libserver/util/Util.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <ranges>
@@ -36,6 +38,36 @@ namespace
 
 constexpr uint32_t FigureScaleMin = 2;
 constexpr uint32_t FigureScaleMax = 10;
+
+//! Highest potential level; the client shows "MAX" at this level.
+constexpr uint32_t MaxPotentialLevel = 11;
+//! Highest potential value; ten level-ups of at most +10.
+constexpr uint32_t MaxPotentialValue = 100;
+
+//! Rolls a percentage in [0, 100).
+float RollPercent()
+{
+  return std::uniform_real_distribution<float>(0.0f, 100.0f)(server::util::GetRandomEngine());
+}
+
+//! Rolls a tier index by the tiers' base weights.
+size_t RollGrowthTier(const std::vector<PotentialGrowthTier>& tiers)
+{
+  std::vector<float> weights;
+  weights.reserve(tiers.size());
+  for (const auto& tier : tiers)
+    weights.emplace_back(tier.baseWeight);
+
+  std::discrete_distribution<size_t> tierDist(weights.begin(), weights.end());
+  return tierDist(server::util::GetRandomEngine());
+}
+
+//! Picks a growth type uniformly from a tier.
+uint32_t PickGrowthTypeFromTier(const PotentialGrowthTier& tier)
+{
+  std::uniform_int_distribution<size_t> typeDist(0, tier.types.size() - 1);
+  return tier.types[typeDist(server::util::GetRandomEngine())];
+}
 
 Color ParseColor(const std::string& str)
 {
@@ -81,6 +113,10 @@ void HorseRegistry::Clear()
   _possibleManes.clear();
   _possibleTails.clear();
   _potentialGrowth.clear();
+  _potentialGrowthTiers.clear();
+  _potentialGrowthTierOf.clear();
+  _potentialGrowthInheritance = {};
+  _potentialAcquisition = {};
   _potentialLevels.clear();
   _potentials.clear();
   _potentialTypes.clear();
@@ -188,6 +224,89 @@ void HorseRegistry::ReadConfig(const std::filesystem::path& configPath)
       pg.weights[i] = weightsNode[i].as<float>();
 
     _potentialGrowth[type] = pg;
+  }
+
+  // Growth tiers, ordered from worst to best.
+  for (const auto& node : root["potentialGrowthTiers"])
+  {
+    PotentialGrowthTier tier{
+      .name = node["name"].as<std::string>(),
+      .baseWeight = node["baseWeight"].as<float>(),
+      .types = {},
+    };
+
+    for (const auto& typeNode : node["types"])
+    {
+      const auto type = typeNode.as<uint32_t>();
+      if (not _potentialGrowth.contains(type))
+      {
+        spdlog::warn("Potential growth tier '{}' lists unknown growth type {}", tier.name, type);
+        continue;
+      }
+      if (_potentialGrowthTierOf.contains(type))
+      {
+        spdlog::warn("Potential growth type {} is listed in more than one tier", type);
+        continue;
+      }
+
+      _potentialGrowthTierOf[type] = _potentialGrowthTiers.size();
+      tier.types.emplace_back(type);
+    }
+
+    if (tier.types.empty())
+    {
+      spdlog::warn("Potential growth tier '{}' has no valid growth types, skipping", tier.name);
+      continue;
+    }
+
+    _potentialGrowthTiers.emplace_back(std::move(tier));
+  }
+
+  for (const auto& type : _potentialGrowth | std::views::keys)
+  {
+    if (not _potentialGrowthTiers.empty() && not _potentialGrowthTierOf.contains(type))
+      spdlog::warn("Potential growth type {} is not in any tier and will never be rolled", type);
+  }
+
+  if (const auto& node = root["potentialGrowthInheritance"])
+  {
+    auto& inheritance = _potentialGrowthInheritance;
+    inheritance.lineageChance = node["lineageChance"].as<float>(inheritance.lineageChance);
+    inheritance.parentWeight = node["parentWeight"].as<float>(inheritance.parentWeight);
+    inheritance.grandparentWeight = node["grandparentWeight"].as<float>(inheritance.grandparentWeight);
+    inheritance.driftDown = node["driftDown"].as<float>(inheritance.driftDown);
+    inheritance.driftSame = node["driftSame"].as<float>(inheritance.driftSame);
+    inheritance.driftUp = node["driftUp"].as<float>(inheritance.driftUp);
+    inheritance.copyChance = node["copyChance"].as<float>(inheritance.copyChance);
+
+    const auto unknownTierName = node["unknownTier"].as<std::string>("");
+    const auto unknownTierIter = std::ranges::find(
+      _potentialGrowthTiers, unknownTierName, &PotentialGrowthTier::name);
+    if (unknownTierIter != _potentialGrowthTiers.end())
+    {
+      inheritance.unknownTier = static_cast<size_t>(
+        std::distance(_potentialGrowthTiers.begin(), unknownTierIter));
+    }
+    else
+    {
+      // Fall back to the middle tier.
+      inheritance.unknownTier = _potentialGrowthTiers.empty() ? 0 : _potentialGrowthTiers.size() / 2;
+      if (not unknownTierName.empty())
+        spdlog::warn("Unknown potential growth tier '{}' for unknownTier", unknownTierName);
+    }
+  }
+  else if (not _potentialGrowthTiers.empty())
+  {
+    _potentialGrowthInheritance.unknownTier = _potentialGrowthTiers.size() / 2;
+  }
+
+  if (const auto& node = root["potentialAcquisition"])
+  {
+    auto& acquisition = _potentialAcquisition;
+    acquisition.newBase = node["newBase"].as<float>(acquisition.newBase);
+    acquisition.newPerLineage = node["newPerLineage"].as<float>(acquisition.newPerLineage);
+    acquisition.newCoatUncommon = node["newCoatUncommon"].as<float>(acquisition.newCoatUncommon);
+    acquisition.newCoatRare = node["newCoatRare"].as<float>(acquisition.newCoatRare);
   }
 
   for (const auto& node : root["potentialLevels"])
@@ -396,10 +515,12 @@ void HorseRegistry::GiveHorseRandomPotential(
   data::Horse::Potential& potential)
 {
   std::uniform_int_distribution<size_t> typeDist(0, _potentialTypes.size() - 1);
-  std::uniform_int_distribution<uint32_t> randomDist(0, 255);
   potential.type = _potentialTypes[typeDist(server::util::GetRandomEngine())];
-  potential.level = randomDist(server::util::GetRandomEngine());
-  potential.value = randomDist(server::util::GetRandomEngine());
+  // A new potential starts at level 1 with no value; it grows with class progress.
+  potential.level = 1u;
+  potential.value = 0u;
+  if (GetPotentialGrowth(potential.growthType()) == nullptr)
+    potential.growthType = RollPotentialGrowthType();
 }
 
 const Coat& HorseRegistry::GetCoatInfo(data::Tid coatTid) const
@@ -691,10 +812,6 @@ void HorseRegistry::ApplyClassProgress(data::Horse& horse, uint32_t gainedExp) c
 
 uint32_t HorseRegistry::ApplyPotentialGrowth(data::Horse& horse) const
 {
-  constexpr uint32_t MaxTransitionLevel = 10;
-  constexpr uint32_t MaxPotentialValue = 100;
-  constexpr uint32_t MaxPotentialPoints = 15;
-
   if (horse.potential.type() == 0)
     return 0;
 
@@ -704,45 +821,123 @@ uint32_t HorseRegistry::ApplyPotentialGrowth(data::Horse& horse) const
     if (horse.clazzProgress() >= potentialLevel.requiredClassProgression)
       targetLevel = std::max(targetLevel, potentialLevel.level);
   }
+  targetLevel = std::min(targetLevel, MaxPotentialLevel);
 
   uint32_t level = std::max<uint32_t>(horse.potential.level(), 1);
+  if (level >= targetLevel)
+    return 0;
+
+  // Potentials from before growth types existed get one on their next level-up.
+  if (GetPotentialGrowth(horse.potential.growthType()) == nullptr)
+    horse.potential.growthType() = RollPotentialGrowthType();
+
+  const auto* growth = GetPotentialGrowth(horse.potential.growthType());
+  if (growth == nullptr)
+    return 0;
+
+  // Each level-up gains +1 ... +10 points, with the odds of the horse's growth type.
+  std::discrete_distribution<uint32_t> pointsDist(growth->weights.begin(), growth->weights.end());
 
   uint32_t gainedPoints = 0;
-  while (level < targetLevel && level <= MaxTransitionLevel)
+  while (level < targetLevel)
   {
-    const size_t columnIndex = level - 1;
-
-    // We currently treat the growth type as the amount of points
-    // to add to the potential's value and weight is added based on the potential's level.
-    // This is not correct and needs to be revisited once we figure out what
-    // growth type actually is and how it affects the potential value on each potential level-up.
-
-    std::vector<uint32_t> points;
-    std::vector<float> weights;
-    points.reserve(_potentialGrowth.size());
-    weights.reserve(_potentialGrowth.size());
-
-    for (const auto& [pointAmount, growth] : _potentialGrowth)
-    {
-      if (pointAmount > MaxPotentialPoints)
-        continue;
-
-      points.emplace_back(pointAmount);
-      weights.emplace_back(growth.weights[columnIndex]);
-    }
-
-    std::discrete_distribution<size_t> raffle(weights.begin(), weights.end());
-    gainedPoints += points[raffle(server::util::GetRandomEngine())];
-
+    gainedPoints += pointsDist(server::util::GetRandomEngine()) + 1;
     level += 1;
   }
-
-  if (gainedPoints == 0)
-    return 0;
 
   horse.potential.value() = std::min(horse.potential.value() + gainedPoints, MaxPotentialValue);
   horse.potential.level() = level;
   return gainedPoints;
+}
+
+const PotentialAcquisition& HorseRegistry::GetPotentialAcquisition() const
+{
+  return _potentialAcquisition;
+}
+
+uint32_t HorseRegistry::RollPotentialGrowthType() const
+{
+  if (not _potentialGrowthTiers.empty())
+    return PickGrowthTypeFromTier(_potentialGrowthTiers[RollGrowthTier(_potentialGrowthTiers)]);
+
+  // No tiers configured, pick uniformly from all growth types.
+  if (_potentialGrowth.empty())
+    return 0;
+
+  std::vector<uint32_t> types;
+  types.reserve(_potentialGrowth.size());
+  for (const auto& type : _potentialGrowth | std::views::keys)
+    types.emplace_back(type);
+
+  std::uniform_int_distribution<size_t> typeDist(0, types.size() - 1);
+  return types[typeDist(server::util::GetRandomEngine())];
+}
+
+uint32_t HorseRegistry::InheritPotentialGrowthType(
+  const uint32_t mareGrowthType,
+  const uint32_t stallionGrowthType,
+  const std::array<uint32_t, 4>& grandparentGrowthTypes) const
+{
+  if (_potentialGrowthTiers.empty())
+    return RollPotentialGrowthType();
+
+  const auto& params = _potentialGrowthInheritance;
+  const auto lastTier = static_cast<int64_t>(_potentialGrowthTiers.size() - 1);
+
+  const auto tierOf = [this, &params](uint32_t growthType) -> size_t
+  {
+    const auto it = _potentialGrowthTierOf.find(growthType);
+    return it != _potentialGrowthTierOf.cend() ? it->second : params.unknownTier;
+  };
+
+  size_t tierIndex = 0;
+  if (RollPercent() >= params.lineageChance)
+  {
+    tierIndex = RollGrowthTier(_potentialGrowthTiers);
+  }
+  else
+  {
+    // Weighted lineage score over the tiers of both parents and all four grandparents.
+    float score = params.parentWeight * static_cast<float>(
+      tierOf(mareGrowthType) + tierOf(stallionGrowthType));
+    for (const auto grandparentGrowthType : grandparentGrowthTypes)
+      score += params.grandparentWeight * static_cast<float>(tierOf(grandparentGrowthType));
+
+    const float totalWeight = 2.0f * params.parentWeight + 4.0f * params.grandparentWeight;
+    score = totalWeight > 0.0f
+      ? score / totalWeight
+      : static_cast<float>(params.unknownTier);
+
+    // The fractional part of the score is the chance to round up.
+    const float wholeTier = std::floor(score);
+    auto lineageTier = static_cast<int64_t>(wholeTier);
+    if (RollPercent() < (score - wholeTier) * 100.0f)
+      lineageTier += 1;
+
+    // Drift one tier down or up from the lineage.
+    const std::array<float, 3> driftWeights{params.driftDown, params.driftSame, params.driftUp};
+    std::discrete_distribution<int32_t> driftDist(driftWeights.begin(), driftWeights.end());
+    lineageTier += driftDist(server::util::GetRandomEngine()) - 1;
+
+    tierIndex = static_cast<size_t>(std::clamp<int64_t>(lineageTier, 0, lastTier));
+  }
+
+  // A parent in the foal's tier may pass on its exact growth type.
+  std::vector<uint32_t> parentTypesInTier;
+  for (const auto parentGrowthType : {mareGrowthType, stallionGrowthType})
+  {
+    const auto it = _potentialGrowthTierOf.find(parentGrowthType);
+    if (it != _potentialGrowthTierOf.cend() && it->second == tierIndex)
+      parentTypesInTier.emplace_back(parentGrowthType);
+  }
+
+  if (not parentTypesInTier.empty() && RollPercent() < params.copyChance)
+  {
+    std::uniform_int_distribution<size_t> parentDist(0, parentTypesInTier.size() - 1);
+    return parentTypesInTier[parentDist(server::util::GetRandomEngine())];
+  }
+
+  return PickGrowthTypeFromTier(_potentialGrowthTiers[tierIndex]);
 }
 
 const GradeInfo* HorseRegistry::GetGradeInfo(uint32_t grade) const

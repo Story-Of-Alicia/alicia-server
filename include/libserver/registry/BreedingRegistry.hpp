@@ -73,14 +73,26 @@ struct GradeProbabilityRow
 };
 
 //! Tunable parameters for the breeding success roll. See breeding.yaml -> breeding.params.
+//! A row of the BreedingCountInfo table: the pregnancy multiplier that applies
+//! once a stallion has been bred at least `breedingCount` times.
+struct BreedingCountMultiplier
+{
+  uint32_t breedingCount{0};
+  float multiplier{1.0f};
+};
+
 struct BreedingParams
 {
   //! Foal grade is capped at this value.
   int32_t childGradeLimit{8};
-  //! Success rate (%) lost per prior breeding of the stallion.
-  int32_t successDecayPerBreeding{2};
-  //! Minimum breeding success rate (%) floor.
-  int32_t minSuccessRate{4};
+  //! BreedingCountInfo rows, sorted by breedingCount ascending.
+  std::vector<BreedingCountMultiplier> breedingCountMultipliers{};
+  //! Pregnancy % lost per grade the stallion is above the mare.
+  int32_t gradeGapPenalty{5};
+  //! GameRuleInfo AmendBreed1, granted by care amend "Increased breeding chance 1".
+  float amendBreed1{20.0f};
+  //! GameRuleInfo AmendBreed2, granted by care amend "Increased breeding chance 2".
+  float amendBreed2{40.0f};
   //! Probability (%) of a Chance (yellow) failure card.
   int32_t chanceCardChance{15};
   //! +/- variation (%) applied when inheriting foal appearance.

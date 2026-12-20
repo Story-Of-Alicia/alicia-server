@@ -2278,15 +2278,25 @@ bool RanchDirector::HandleTryBreeding(
     stallionBreedingCount = stallion.breedingCount();
   });
 
+  uint32_t mareGrade = 0;
   uint32_t mareCharm = 0;
-  mareRecord->Immutable([&mareCharm](const data::Horse& mare)
+  uint32_t mareStopAmendsPoint = 0;
+  mareRecord->Immutable([&](const data::Horse& mare)
   {
+    mareGrade = mare.grade();
     mareCharm = mare.mountCondition.charm();
+    mareStopAmendsPoint = mare.mountCondition.stopAmendsPoint();
   });
 
-  const protocol::BreedingBonus bonus = RollBreedingBonus(stallionGrade);
+  const RolledBreedingBonus bonus = RollBreedingBonus(stallionGrade, mareGrade);
   const uint32_t successRate = CalculateBreedingSuccessRate(
-    stallionGrade, stallionBreedingCount, command.mareUid, mareCharm, bonus);
+    stallionGrade,
+    stallionBreedingCount,
+    command.mareUid,
+    mareGrade,
+    mareCharm,
+    mareStopAmendsPoint,
+    bonus);
 
   std::uniform_int_distribution<uint32_t> successRoll(1, 100);
   const bool success = successRoll(server::util::GetRandomEngine()) <= successRate;
@@ -2354,7 +2364,8 @@ bool RanchDirector::HandleTryBreeding(
   clientContext.pendingFailureCardSpend = stallionData->breedingCharge;
 
   protocol::RanchCommandTryBreedingCancel response{
-    .resultCode = CancelReason::ShowBreedingFailureCards};
+    .resultCode = CancelReason::ShowBreedingFailureCards,
+    .breedingBonus = bonus.presentation};
   characterRecord.Immutable([&response](const data::Character& character)
   {
     response.carrots = character.carrots();
@@ -2370,8 +2381,13 @@ bool RanchDirector::HandleTryBreeding(
   return false;
 }
 
-protocol::BreedingBonus RanchDirector::RollBreedingBonus(const uint32_t stallionGrade)
+RanchDirector::RolledBreedingBonus RanchDirector::RollBreedingBonus(
+  const uint32_t stallionGrade,
+  const uint32_t mareGrade)
 {
+  if (stallionGrade < mareGrade)
+    return {};
+
   const auto& breedingRegistry = GetServerInstance().GetBreedingRegistry();
   const auto& smallBand = breedingRegistry.GetSmallGradeBonusBand();
   const auto& bigBand = breedingRegistry.GetBigGradeBonusBand();
@@ -2408,42 +2424,69 @@ protocol::BreedingBonus RanchDirector::RollBreedingBonus(const uint32_t stallion
   spdlog::info("TryBreeding: rolled bonus id {} (type {}, value {}) for grade {} ({} band)",
     selected.id, selected.type, selected.value, stallionGrade, isSmall ? "small" : "big");
 
-  return protocol::BreedingBonus{
-    .id = selected.id,
-    .type = selected.type,
-    .value = selected.value};
+  const auto tier = isSmall
+    ? protocol::BreedingBonus::Tier::Small
+    : protocol::BreedingBonus::Tier::Big;
+
+  return RolledBreedingBonus{
+    .presentation = protocol::BreedingBonus{
+      .id = selected.id,
+      .effectType = selected.type,
+      .effectTier = tier},
+    .effectType = selected.type,
+    .effectValue = selected.value};
 }
 
 uint32_t RanchDirector::CalculateBreedingSuccessRate(
   const uint32_t stallionGrade,
   const uint32_t stallionBreedingCount,
   const data::Uid mareUid,
+  const uint32_t mareGrade,
   const uint32_t mareCharm,
-  const protocol::BreedingBonus& bonus)
+  const uint32_t mareStopAmendsPoint,
+  const RolledBreedingBonus& bonus)
 {
   const auto& horseRegistry = GetServerInstance().GetHorseRegistry();
   const auto& params = GetServerInstance().GetBreedingRegistry().GetBreedingParams();
 
-  // Base success rate comes from the stallion grade (horses.yaml -> grades.pregnantValue).
-  int32_t rate = params.minSuccessRate;
-  if (const auto* gradeInfo = horseRegistry.GetGradeInfo(stallionGrade))
-    rate = gradeInfo->pregnantValue;
+  float gaugeRate = 0.0f;
 
-  // Each prior breeding lowers the rate, floored at the configured minimum.
-  rate -= static_cast<int32_t>(stallionBreedingCount) * params.successDecayPerBreeding;
-  rate = std::max(rate, params.minSuccessRate);
+  const auto* mareGradeInfo = horseRegistry.GetGradeInfo(mareGrade);
 
-  // A type-0 bonus increases the pregnancy success rate.
-  if (bonus.type == 0)
-    rate += static_cast<int32_t>(bonus.value);
+  const registry::BreedingCountMultiplier* countRow = nullptr;
+  for (const auto& row : params.breedingCountMultipliers)
+  {
+    if (row.breedingCount > stallionBreedingCount)
+      break;
+    countRow = &row;
+  }
 
-  // The player's own mare's charm milestones each add to the success rate.
-  if (mareCharm >= HorseSystem::CalculateFriendlinessCharmThreshold(
-    mareUid, HorseSystem::CareAmendsCategory::CharmPoint, 1))
-    rate += 5;
-  if (mareCharm >= HorseSystem::CalculateFriendlinessCharmThreshold(
-    mareUid, HorseSystem::CareAmendsCategory::CharmPoint, 2))
-    rate += 10;
+  if (mareGradeInfo != nullptr && countRow != nullptr)
+  {
+    float amend = 0.0f;
+    if (mareStopAmendsPoint != 1000)
+    {
+      if (mareCharm >= HorseSystem::CalculateFriendlinessCharmThreshold(
+        mareUid, HorseSystem::CareAmendsCategory::CharmPoint, 1))
+        amend = params.amendBreed1;
+      if (mareCharm >= HorseSystem::CalculateFriendlinessCharmThreshold(
+        mareUid, HorseSystem::CareAmendsCategory::CharmPoint, 2))
+        amend = params.amendBreed2;
+    }
+
+    const int32_t gradeGap = std::max(
+      static_cast<int32_t>(stallionGrade) - static_cast<int32_t>(mareGrade), 0);
+
+    gaugeRate = static_cast<float>(mareGradeInfo->pregnantValue) * countRow->multiplier
+      - static_cast<float>(gradeGap * params.gradeGapPenalty);
+    if (stallionGrade > 0)
+      gaugeRate += amend / static_cast<float>(stallionGrade);
+  }
+
+  int32_t rate = static_cast<int32_t>(std::clamp(gaugeRate, 0.0f, 100.0f));
+
+  if (bonus.IsActive() && bonus.effectType == 0)
+    rate += static_cast<int32_t>(bonus.effectValue);
 
   return static_cast<uint32_t>(std::clamp(rate, 0, 100));
 }
@@ -2452,7 +2495,7 @@ data::Uid RanchDirector::CreateBredFoal(
   const ClientId clientId,
   const ClientContext& clientContext,
   const protocol::AcCmdCRTryBreeding& command,
-  const protocol::BreedingBonus& bonus,
+  const RolledBreedingBonus& bonus,
   protocol::RanchCommandTryBreedingOK& response)
 {
   auto& serverInstance = GetServerInstance();
@@ -2460,7 +2503,7 @@ data::Uid RanchDirector::CreateBredFoal(
   auto& genetics = serverInstance.GetGenetics();
 
   // A fertility-peak bonus (type 1) adds to the foal's grade; genetics owns the rest.
-  const uint32_t gradeBonus = bonus.type == 1 ? bonus.value : 0;
+  const uint32_t gradeBonus = bonus.IsActive() && bonus.effectType == 1 ? bonus.effectValue : 0;
 
   const auto foalRecord = dataDirector.CreateHorse();
   data::Uid foalUid = data::InvalidUid;
@@ -2480,7 +2523,7 @@ data::Uid RanchDirector::CreateBredFoal(
     protocol::BuildProtocolHorseParts(response.parts, foal.parts);
     protocol::BuildProtocolHorseAppearance(response.appearance, foal.appearance);
     protocol::BuildProtocolHorseStats(response.stats, foal.stats);
-    response.breedingBonus = bonus;
+    response.breedingBonus = bonus.presentation;
     response.tendency = static_cast<uint8_t>(foal.tendency());
     response.potentialType = static_cast<uint8_t>(foal.potential.type());
     response.lineage = static_cast<uint8_t>(foal.lineage());

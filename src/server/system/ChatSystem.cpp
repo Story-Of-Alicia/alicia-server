@@ -536,6 +536,13 @@ void ChatSystem::RegisterUserCommands()
           const auto& type = static_cast<uint8_t>(std::atoi(arguments[1].c_str()));
           const auto& level = static_cast<uint8_t>(std::atoi(arguments[2].c_str()));
           const auto& value = static_cast<uint8_t>(std::atoi(arguments[3].c_str()));
+          // Optional growth type, kept as is when omitted.
+          const uint32_t growthType = arguments.size() > 4
+            ? static_cast<uint32_t>(std::atoi(arguments[4].c_str()))
+            : 0u;
+          if (growthType != 0
+            && _serverInstance.GetHorseRegistry().GetPotentialGrowth(growthType) == nullptr)
+            return {"Invalid horse potential growth type, range 1-30"};
 
           // Table MountPotentialInfo has all but index 12
           // Valid range: 0 < type < 16
@@ -544,14 +551,16 @@ void ChatSystem::RegisterUserCommands()
             return {"Invalid horse potential type, range 1-15 (except 12)"};
 
           characterRecord.Immutable(
-            [this, &type, &level, &value](
+            [this, &type, &level, &value, &growthType](
               const data::Character& character)
             {
-              _serverInstance.GetDataDirector().GetHorse(character.mountUid()).Mutable([&type, &level, &value](data::Horse& horse)
+              _serverInstance.GetDataDirector().GetHorse(character.mountUid()).Mutable([&type, &level, &value, &growthType](data::Horse& horse)
                 {
                   horse.potential.type = type;
                   horse.potential.level = level;
                   horse.potential.value = value;
+                  if (growthType != 0)
+                    horse.potential.growthType = growthType;
                 });
             });
         }
@@ -560,7 +569,7 @@ void ChatSystem::RegisterUserCommands()
           return {
             "Invalid command arguments.",
             "(//horse potential random)",
-            "(//horse potential <type> <level> <value>)"};
+            "(//horse potential <type> <level> <value> [growthType])"};
         }
 
         return {"Horse potential set",

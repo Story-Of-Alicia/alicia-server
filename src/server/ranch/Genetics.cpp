@@ -260,16 +260,16 @@ void Genetics::CreateFoal(
   foal.appearance.bodyLength() = appearance.bodyLength();
   foal.appearance.bodyVolume() = appearance.bodyVolume();
 
-  // CalculateFoalPotential already zeroes type/level/value when the foal has no potential.
-  const auto potential = CalculateFoalPotential(mareUid, stallionUid, foalSkin);
-  foal.potential.type() = potential.type;
-  foal.potential.level() = potential.level;
-  foal.potential.value() = potential.value;
-
-  // Ancestry and lineage.
   foal.ancestors.father = stallionUid;
   foal.ancestors.mother = mareUid;
   foal.lineage() = CalculateLineage(foalSkin, mareUid, stallionUid);
+
+  // CalculateFoalPotential already zeroes type/level/value when the foal has no potential.
+  const auto potential = CalculateFoalPotential(mareUid, stallionUid, foalSkin, foal.lineage());
+  foal.potential.type() = potential.type;
+  foal.potential.level() = potential.level;
+  foal.potential.value() = potential.value;
+  foal.potential.growthType() = potential.growthType;
 }
 
 data::Tid Genetics::ReadPart(const data::Uid horseUid, const Part part)
@@ -662,43 +662,56 @@ data::Horse::Appearance Genetics::CalculateFoalAppearance(
 Genetics::PotentialResult Genetics::CalculateFoalPotential(
   const data::Uid mareUid,
   const data::Uid stallionUid,
-  const data::Tid foalSkinTid)
+  const data::Tid foalSkinTid,
+  const uint32_t foalLineage)
 {
   PotentialResult result; // level/value default to 0 for newborns.
 
   const auto& registry = _serverInstance.GetHorseRegistry();
 
-  // Count parents that carry a potential.
-  int parentsWithPotential = 0;
-  const auto countPotential = [&](data::Uid uid)
+  const auto readGrowthType = [this](data::Uid uid) -> uint32_t
   {
+    uint32_t growthType = 0;
     if (uid == data::InvalidUid)
-      return;
-    const auto record = _serverInstance.GetDataDirector().GetHorse(uid);
-    if (not record)
-      return;
-    record.Immutable([&](const data::Horse& horse)
+      return growthType;
+    if (const auto record = _serverInstance.GetDataDirector().GetHorse(uid))
     {
-      if (horse.potential.type() > 0)
-        ++parentsWithPotential;
-    });
+      record.Immutable([&growthType](const data::Horse& horse)
+      {
+        growthType = horse.potential.growthType();
+      });
+    }
+    return growthType;
   };
-  countPotential(mareUid);
-  countPotential(stallionUid);
 
-  // Probability: base 5%, plus a coat-tier bonus, plus 10% per parent with a potential.
-  int probability = 5;
+  const Ancestry ancestry = BuildAncestry(mareUid, stallionUid);
+  std::array<uint32_t, 4> grandparentGrowthTypes{};
+  for (size_t i = 0; i < grandparentGrowthTypes.size(); ++i)
+    grandparentGrowthTypes[i] = readGrowthType(ancestry.grandparents[i]);
+
+  result.growthType = registry.InheritPotentialGrowthType(
+    readGrowthType(mareUid),
+    readGrowthType(stallionUid),
+    grandparentGrowthTypes);
+
+  const auto& acquisition = registry.GetPotentialAcquisition();
+  const float lineageSteps = static_cast<float>(std::max<uint32_t>(foalLineage, 1) - 1);
+  const auto rollPercent = []()
+  {
+    return std::uniform_real_distribution<float>(0.0f, 100.0f)(server::util::GetRandomEngine());
+  };
+
+  float newChance = acquisition.newBase + acquisition.newPerLineage * lineageSteps;
   switch (registry.GetCoatInfo(foalSkinTid).tier)
   {
-    case registry::Coat::Tier::Rare:     probability += 10; break;
-    case registry::Coat::Tier::Uncommon: probability += 5;  break;
+    case registry::Coat::Tier::Rare:     newChance += acquisition.newCoatRare; break;
+    case registry::Coat::Tier::Uncommon: newChance += acquisition.newCoatUncommon; break;
     case registry::Coat::Tier::Common:   break;
   }
-  probability += parentsWithPotential * 10;
 
-  if (RollPercent() >= probability)
+  if (rollPercent() >= newChance)
   {
-    spdlog::debug("Genetics: foal gets no potential (needed < {})", probability);
+    spdlog::debug("Genetics: foal gets no potential (chance {}%)", newChance);
     return result;
   }
 

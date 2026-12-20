@@ -277,24 +277,45 @@ private:
     ClientId clientId,
     const protocol::AcCmdCRTryBreeding& command);
 
+  //! A breeding bonus rolled from the BonusProbInfo table.
+  struct RolledBreedingBonus
+  {
+    //! What is sent to the client (row id and presentation tier).
+    protocol::BreedingBonus presentation{};
+    //! BonusEffectType: 0 = pregnancy success % increase, 1 = fertility peak level.
+    uint8_t effectType{0};
+    //! Effect value (success % for type 0, fertility peak level for type 1).
+    uint8_t effectValue{0};
+
+    [[nodiscard]] bool IsActive() const
+    {
+      return presentation.id != 0;
+    }
+  };
+
   //! Rolls a breeding bonus based on the stallion's grade.
   //! @param stallionGrade Grade of the stallion.
-  //! @returns The rolled bonus, or a default (id 0) bonus if none activated.
-  [[nodiscard]] protocol::BreedingBonus RollBreedingBonus(uint32_t stallionGrade);
+  //! @param mareGrade Grade of the character's own mare.
+  //! @returns The rolled bonus, or an inactive (id 0) bonus if none activated.
+  [[nodiscard]] RolledBreedingBonus RollBreedingBonus(uint32_t stallionGrade, uint32_t mareGrade);
 
   //! Calculates the breeding success rate (0-100).
   //! @param stallionGrade Grade of the stallion.
   //! @param stallionBreedingCount Lifetime breeding count of the stallion.
   //! @param mareUid UID of the character's own mare.
+  //! @param mareGrade Grade of the character's own mare.
   //! @param mareCharm Current charm points of the mare.
+  //! @param mareStopAmendsPoint Mare's stopAmendsPoint (1000 disables care amends).
   //! @param bonus Rolled breeding bonus.
   //! @returns Success rate as a percentage capped at 100.
   [[nodiscard]] uint32_t CalculateBreedingSuccessRate(
     uint32_t stallionGrade,
     uint32_t stallionBreedingCount,
     data::Uid mareUid,
+    uint32_t mareGrade,
     uint32_t mareCharm,
-    const protocol::BreedingBonus& bonus);
+    uint32_t mareStopAmendsPoint,
+    const RolledBreedingBonus& bonus);
 
   //! Creates a foal from a successful breeding, spawns it on the ranch and fills
   //! the breeding response.
@@ -308,7 +329,7 @@ private:
     ClientId clientId,
     const ClientContext& clientContext,
     const protocol::AcCmdCRTryBreeding& command,
-    const protocol::BreedingBonus& bonus,
+    const RolledBreedingBonus& bonus,
     protocol::RanchCommandTryBreedingOK& response);
 
   void HandleBreedingAbandon(

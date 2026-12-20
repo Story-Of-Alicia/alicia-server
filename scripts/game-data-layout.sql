@@ -286,6 +286,7 @@ create table "data"."horse"
     "potentialType" "data"."uint32" not null default 0,
     "potentialLevel" "data"."uint32" not null default 0,
     "potentialValue" "data"."uint32" not null default 0,
+    "potentialGrowthType" "data"."uint32" not null default 0,
     "luckState" "data"."uint32" not null default 0,
     "fatigue" "data"."uint32" not null default 0,
     -- an emblem identifier, not a reference to a record.

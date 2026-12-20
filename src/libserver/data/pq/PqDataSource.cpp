@@ -785,6 +785,7 @@ constexpr auto HorseColumns = std::to_array<Column>({
   {"potentialType"},
   {"potentialLevel"},
   {"potentialValue"},
+  {"potentialGrowthType"},
   {"luckState"},
   {"fatigue"},
   {"emblemUid"},
@@ -856,6 +857,7 @@ pqxx::params HorseParams(
     WriteField(horse.potential.type()),
     WriteField(horse.potential.level()),
     WriteField(horse.potential.value()),
+    WriteField(horse.potential.growthType()),
     WriteField(horse.luckState()),
     WriteField(horse.fatigue()),
     WriteField(horse.emblemUid()),
@@ -2087,6 +2089,7 @@ void PqDataSource::RetrieveHorse(
   ReadField(row, "potentialType", horse.potential.type);
   ReadField(row, "potentialLevel", horse.potential.level);
   ReadField(row, "potentialValue", horse.potential.value);
+  ReadField(row, "potentialGrowthType", horse.potential.growthType);
   ReadField(row, "luckState", horse.luckState);
   ReadField(row, "fatigue", horse.fatigue);
   ReadField(row, "emblemUid", horse.emblemUid);

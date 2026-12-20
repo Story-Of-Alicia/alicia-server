@@ -116,11 +116,32 @@ breeding:
     childGradeLimit: 8
     inheritanceRateBonusUnit: 2
     warningBreedingProbability: 20
-    # Breeding success roll tuning.
-    # Each prior breeding lowers the stallion's success rate by successDecayPerBreeding (%),
-    # floored at minSuccessRate (%).
-    successDecayPerBreeding: 2
-    minSuccessRate: 4
+    gradeGapPenalty: 5
+    # GameRuleInfo AmendBreed1/AmendBreed2.
+    amendBreed1: 20.0
+    amendBreed2: 40.0
+    # BreedingCountInfo: the multiplier of the last row whose breedingCount <= stallion breeding count.
+    breedingCountMultipliers:
+      - { breedingCount: 0, multiplier: 1.2 }
+      - { breedingCount: 3, multiplier: 1.1 }
+      - { breedingCount: 5, multiplier: 1.0 }
+      - { breedingCount: 7, multiplier: 0.9 }
+      - { breedingCount: 10, multiplier: 0.8 }
+      - { breedingCount: 13, multiplier: 0.6 }
+      - { breedingCount: 16, multiplier: 0.5 }
+      - { breedingCount: 19, multiplier: 0.4 }
+      - { breedingCount: 22, multiplier: 0.3 }
+      - { breedingCount: 25, multiplier: 0.2 }
+      - { breedingCount: 28, multiplier: 0.1 }
+      - { breedingCount: 31, multiplier: 0.09 }
+      - { breedingCount: 34, multiplier: 0.08 }
+      - { breedingCount: 37, multiplier: 0.07 }
+      - { breedingCount: 40, multiplier: 0.06 }
+      - { breedingCount: 43, multiplier: 0.05 }
+      - { breedingCount: 46, multiplier: 0.04 }
+      - { breedingCount: 49, multiplier: 0.03 }
+      - { breedingCount: 52, multiplier: 0.02 }
+      - { breedingCount: 55, multiplier: 0.01 }
     # Probability (%) that a breeding-failure card is a Chance (yellow) card instead of a Normal (red) one.
     chanceCardChance: 15
     # +/- variation (%) applied when inheriting a foal's appearance from the average of its parents.

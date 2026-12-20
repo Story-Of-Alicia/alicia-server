@@ -50,6 +50,46 @@ struct PotentialGrowth
   std::array<float, 10> weights{};
 };
 
+//! A group of growth types of similar quality, used when a growth type is rolled or inherited.
+struct PotentialGrowthTier
+{
+  std::string name;
+  //! Odds of this tier on a base roll (no lineage).
+  float baseWeight{0.0f};
+  std::vector<uint32_t> types;
+};
+
+//! Chances (percent) for a bred foal to be born with a potential.
+struct PotentialAcquisition
+{
+  //! Chance for a new, random potential at lineage 1.
+  float newBase{5.0f};
+  //! Added to the new-potential chance per lineage point above 1.
+  float newPerLineage{1.0f};
+  //! Added to the new-potential chance for an uncommon or rare coat.
+  float newCoatUncommon{5.0f};
+  float newCoatRare{10.0f};
+};
+
+//! How a foal's growth type is derived from its parents and grandparents.
+struct PotentialGrowthInheritance
+{
+  //! Percent chance the foal's tier comes from its lineage instead of a base roll.
+  float lineageChance{60.0f};
+  //! Weight of each parent in the lineage score.
+  float parentWeight{35.0f};
+  //! Weight of each grandparent in the lineage score.
+  float grandparentWeight{7.5f};
+  //! Tier index assumed for an ancestor without a known growth type.
+  size_t unknownTier{0};
+  //! Odds of the lineage tier dropping one tier, staying, or rising one tier.
+  float driftDown{35.0f};
+  float driftSame{50.0f};
+  float driftUp{15.0f};
+  //! Percent chance to copy a parent's exact growth type when it is in the foal's tier.
+  float copyChance{50.0f};
+};
+
 struct PotentialLevel
 {
   //! Level of the potential.
@@ -286,6 +326,25 @@ public:
   //! @returns Pointer to PotentialGrowth, or nullptr if not found.
   const PotentialGrowth* GetPotentialGrowth(uint32_t type) const;
 
+  //! Chances for a bred foal to be born with a potential.
+  const PotentialAcquisition& GetPotentialAcquisition() const;
+
+  //! Rolls a growth type without lineage: a tier by its base weight,
+  //! then a growth type uniformly from that tier.
+  //! @returns Growth type, or 0 if no growth types are configured.
+  uint32_t RollPotentialGrowthType() const;
+
+  //! Derives a foal's growth type from its lineage. Ancestors are given by
+  //! growth type, 0 for unknown or missing.
+  //! @param mareGrowthType Mare's growth type.
+  //! @param stallionGrowthType Stallion's growth type.
+  //! @param grandparentGrowthTypes The four grandparents' growth types.
+  //! @returns Growth type, or 0 if no growth types are configured.
+  uint32_t InheritPotentialGrowthType(
+    uint32_t mareGrowthType,
+    uint32_t stallionGrowthType,
+    const std::array<uint32_t, 4>& grandparentGrowthTypes) const;
+
   const std::vector<PotentialLevel>& GetPotentialLevels() const;
   const MasteryParams& GetMasteryParams() const;
   const std::vector<MasteryReward>& GetMasteryRewards() const;
@@ -360,6 +419,12 @@ private:
 
   //! Collection of potential growth.
   std::unordered_map<uint32_t, PotentialGrowth> _potentialGrowth;
+  //! Growth tiers ordered from worst to best.
+  std::vector<PotentialGrowthTier> _potentialGrowthTiers;
+  //! Tier index of each growth type.
+  std::unordered_map<uint32_t, size_t> _potentialGrowthTierOf;
+  PotentialGrowthInheritance _potentialGrowthInheritance;
+  PotentialAcquisition _potentialAcquisition;
   //! Collection of potential levels.
   std::vector<PotentialLevel> _potentialLevels;
   std::unordered_map<uint32_t, PotentialInfo> _potentials;

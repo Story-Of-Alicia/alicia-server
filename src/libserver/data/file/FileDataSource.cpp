@@ -777,7 +777,8 @@ void server::FileDataSource::RetrieveHorse(data::Uid uid, data::Horse& horse)
   horse.potential = data::Horse::Potential{
     .type = potential.value("type", uint32_t{}),
     .level = potential.value("level", uint32_t{}),
-    .value = potential.value("value", uint32_t{})
+    .value = potential.value("value", uint32_t{}),
+    .growthType = potential.value("growthType", uint32_t{})
   };
 
   horse.luckState = json.value("luckState", uint32_t{});
@@ -893,6 +894,7 @@ void server::FileDataSource::StoreHorse(data::Uid uid, const data::Horse& horse)
   potential["type"] = horse.potential.type();
   potential["level"] = horse.potential.level();
   potential["value"] = horse.potential.value();
+  potential["growthType"] = horse.potential.growthType();
   json["potential"] = potential;
 
   json["luckState"] = horse.luckState();

@@ -882,17 +882,19 @@ void BreedingBonus::Write(
   SinkStream& stream)
 {
   stream.Write(bonus.id)
-    .Write(bonus.type)
-    .Write(bonus.value);
+    .Write(bonus.effectType)
+    .Write(static_cast<uint8_t>(bonus.effectTier));
 }
 
 void BreedingBonus::Read(
   BreedingBonus& bonus,
   SourceStream& stream)
 {
+  uint8_t effectTier{};
   stream.Read(bonus.id)
-    .Read(bonus.type)
-    .Read(bonus.value);
+    .Read(bonus.effectType)
+    .Read(effectTier);
+  bonus.effectTier = static_cast<BreedingBonus::Tier>(effectTier);
 }
 
 void Mission::Write(

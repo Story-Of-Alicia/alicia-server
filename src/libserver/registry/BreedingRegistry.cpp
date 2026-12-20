@@ -20,6 +20,7 @@
 #include "libserver/registry/BreedingRegistry.hpp"
 
 #include <spdlog/spdlog.h>
+#include <algorithm>
 #include <yaml-cpp/yaml.h>
 
 namespace server::registry
@@ -93,9 +94,21 @@ void BreedingRegistry::ReadConfig(const std::filesystem::path& configPath)
   if (const auto params = breeding["params"])
   {
     _params.childGradeLimit = params["childGradeLimit"].as<int32_t>(_params.childGradeLimit);
-    _params.successDecayPerBreeding = params["successDecayPerBreeding"].as<int32_t>(
-      _params.successDecayPerBreeding);
-    _params.minSuccessRate = params["minSuccessRate"].as<int32_t>(_params.minSuccessRate);
+    _params.gradeGapPenalty = params["gradeGapPenalty"].as<int32_t>(_params.gradeGapPenalty);
+    _params.amendBreed1 = params["amendBreed1"].as<float>(_params.amendBreed1);
+    _params.amendBreed2 = params["amendBreed2"].as<float>(_params.amendBreed2);
+
+    _params.breedingCountMultipliers.clear();
+    for (const auto& rowNode : params["breedingCountMultipliers"])
+    {
+      _params.breedingCountMultipliers.push_back(BreedingCountMultiplier{
+        .breedingCount = rowNode["breedingCount"].as<uint32_t>(),
+        .multiplier = rowNode["multiplier"].as<float>()});
+    }
+    std::ranges::sort(
+      _params.breedingCountMultipliers,
+      {},
+      &BreedingCountMultiplier::breedingCount);
     _params.chanceCardChance = params["chanceCardChance"].as<int32_t>(_params.chanceCardChance);
     _params.appearanceVariation = params["appearanceVariation"].as<int32_t>(
       _params.appearanceVariation);

@@ -817,15 +817,22 @@ struct Vector3
     SourceStream& stream);
 };
 
-//! A breeding bonus rolled from the BonusProbInfo table.
+//! the BonusProbInfo Value.
 struct BreedingBonus
 {
-  //! Entry id (0 = no bonus).
+  enum class Tier : uint8_t
+  {
+    None = 0,
+    Small = 1,
+    Big = 2,
+  };
+
   uint8_t id{0};
-  //! 0 = pregnancy success % increase, 1 = fertility peak level.
-  uint8_t type{0};
-  //! Bonus value (success % for type 0, fertility peak level for type 1).
-  uint8_t value{0};
+  //! BonusProbInfo BonusEffectType (0 = pregnancy chance, 1 = peak fertility).
+  //! Drives the breeding scene actor: 0 = STAND_IDLE, then STAND_RUN once the gauge
+  //! passes its mark if a bonus is active; 1 = IDLE1; 2 = IDLE_SPECIAL.
+  uint8_t effectType{0};
+  Tier effectTier{Tier::None};
 
   static void Write(
     const BreedingBonus& bonus,
