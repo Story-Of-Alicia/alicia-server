@@ -24,6 +24,11 @@
 namespace server::tracker
 {
 
+Oid RaceTracker::ReserveCharacterOid()
+{
+  return _nextCharacterOid++;
+}
+
 RaceTracker::Racer& RaceTracker::AddRacer(data::Uid characterUid)
 {
   const auto [racerIter, created] = _racers.try_emplace(characterUid);

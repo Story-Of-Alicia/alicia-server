@@ -116,9 +116,10 @@ void AcCmdCREnterRoomOK::Write(
   const AcCmdCREnterRoomOK& command,
   SinkStream& stream)
 {
-  if (command.racers.size() > 10)
+  // The client has space for 16 characters and rejects the command if there are more.
+  if (command.racers.size() > 16)
   {
-    throw std::logic_error("Racers size is greater than 10.");
+    throw std::logic_error("Character count is greater than 16.");
   }
 
   stream.Write(static_cast<uint32_t>(command.racers.size()));
@@ -493,16 +494,16 @@ void AcCmdCRStartRaceNotify::Write(
   stream.Write(command.isHorseInjuryEnabled)
     .Write(command.carnivalType)
     .Write(command.weatherType)
-    .Write(command.unk17);
+    .Write(command.hasRacerSkills);
 
-  stream.Write(static_cast<uint8_t>(command.unk18.size()));
-  for (const auto& element : command.unk18)
+  stream.Write(static_cast<uint8_t>(command.racerSkills.size()));
+  for (const auto& element : command.racerSkills)
   {
-    stream.Write(element.unk0)
-      .Write(static_cast<uint8_t>(element.unk1.size()));
-    for (const auto& subElement : element.unk1)
+    stream.Write(element.oid)
+      .Write(static_cast<uint8_t>(element.skills.size()));
+    for (const auto& skill : element.skills)
     {
-      stream.Write(subElement);
+      stream.Write(skill);
     }
   }
 }

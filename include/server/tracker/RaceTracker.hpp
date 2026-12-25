@@ -197,6 +197,11 @@ public:
   //! An event map.
   using EventMap = std::unordered_map<uint32_t, Event>;
 
+  //! Reserves a racer OID without adding a racer.
+  //! Used for the observers.
+  //! @returns The reserved OID.
+  [[nodiscard]] Oid ReserveCharacterOid();
+
   //! Adds a racer for tracking.
   //! @param characterUid Character UID.
   //! @returns A reference to the racer record.

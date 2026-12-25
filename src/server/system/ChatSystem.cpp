@@ -240,6 +240,7 @@ void ChatSystem::RegisterUserCommands()
         "Official admin command reference:",
         " //infraction - Infraction management",
         " //incognito - Toggles incognito mode for GMs",
+        " //observer - Toggles observer mode for GMs, used to watch races",
         " //info - Info about users and characters",
         " //mod  - Moderation management",
         " //promote - Promotes user to staff (Admin only, needs passphrase)",
@@ -1563,6 +1564,46 @@ void ChatSystem::RegisterAdminCommands()
       }
 
       return {"Incognito mode turned on"};
+    });
+
+  // observer command
+  _commandManager.RegisterCommand(
+    "observer",
+    [this](
+      const std::span<const std::string>&,
+      data::Uid characterUid) -> std::vector<std::string>
+    {
+      const auto invokerRecord = _serverInstance.GetDataDirector().GetCharacter(characterUid);
+      if (not invokerRecord)
+        return {"Server error"};
+
+      bool isStaff = false;
+      invokerRecord.Immutable([&isStaff](const data::Character& character)
+        {
+          isStaff = character.role() != data::Character::Role::User;
+        });
+
+      if (not isStaff)
+        return {};
+
+      auto& roomSystem = _serverInstance.GetRoomSystem();
+
+      // Other clients only learn who is an observer when the character enters the room.
+      if (roomSystem.IsCharacterInRoom(characterUid))
+        return {"Leave the room before changing observer mode"};
+
+      const bool isObserver = not roomSystem.IsObserver(characterUid);
+      if (not _serverInstance.GetRanchDirector().SendObserverState(characterUid, isObserver))
+        return {"Go to a ranch before changing observer mode"};
+
+      roomSystem.SetObserver(characterUid, isObserver);
+
+      if (not isObserver)
+        return {"Observer mode turned off"};
+
+      return {
+        "Observer mode turned on",
+        "Enter a room to watch its races (not available in training)"};
     });
 
   // info command

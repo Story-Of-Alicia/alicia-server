@@ -30,6 +30,7 @@
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace server
@@ -103,6 +104,17 @@ public:
 
   [[nodiscard]] data::Uid GetBotControllerUid() const noexcept;
 
+  //! Sets the characters observing the race, and reserves their OIDs.
+  void SetObservers(const std::unordered_set<data::Uid>& observers);
+  //! Characters observing the race and their OIDs.
+  //! Does not include observers which entered the room during the race.
+  [[nodiscard]] const std::unordered_map<data::Uid, tracker::Oid>& GetObservers() const noexcept;
+  void RemoveObserver(data::Uid characterUid);
+  //! Marks that the observer has loaded into the race.
+  void SetObserverLoaded(data::Uid characterUid);
+  //! Spawns the item deck for the observers again, after a racer has picked it up.
+  void RespawnItemDeckForObservers(tracker::Oid itemDeckOid);
+
   struct PendingDifficultyAdvance
   {
     uint8_t nextDifficulty{};
@@ -118,6 +130,7 @@ private:
 
   void TickActiveRaceContent();
   void TickItemSpawners();
+  void TickObserverItemSpawners();
   void TickMagicGauge();
 
   void PrepareGameMode();
@@ -163,6 +176,12 @@ private:
     protocol::BonusCourseType::None};
 
   data::Uid _botControllerUid{data::InvalidUid};
+
+  std::unordered_map<data::Uid, tracker::Oid> _observers;
+  //! Observers which are still loading into the race.
+  std::unordered_set<data::Uid> _loadingObservers;
+  //! Item decks which are already spawned for the observers.
+  std::unordered_map<data::Uid, std::unordered_set<tracker::Oid>> _observerItemDecks;
 
   std::optional<PendingDifficultyAdvance> _pendingDifficultyAdvance{};
 

@@ -82,6 +82,11 @@ public:
     std::string characterName,
     uint32_t roomUid,
     uint32_t ranchUid) noexcept;
+  
+  //! Switches the observer mode of the character's game client.
+  [[nodiscard]] bool SendObserverState(
+    data::Uid characterUid,
+    bool isObserver);
 
   //! Show popup notification for client indicating a new item in storage, by character UID
   void SendStorageNotification(
