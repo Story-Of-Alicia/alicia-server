@@ -143,8 +143,10 @@ void ShopManager::GenerateShopList(registry::ItemRegistry& itemRegistry)
       continue;
 
     const auto& shopInfo = item.shopInfo.value();
-    const bool isTemporary = item.type == registry::Item::Type::Temporary;
-    const uint32_t recommendNo = isTemporary ? ++recommendNoId : 0u;
+    const bool isRecommended =
+      shopInfo.goodsType == registry::Item::ShopInfo::GoodsType::New
+      || shopInfo.goodsType == registry::Item::ShopInfo::GoodsType::Limited;
+    const uint32_t recommendNo = isRecommended ? ++recommendNoId : 0u;
 
     ShopList::Goods goods{
       .goodsSq = goodsSequenceId,
@@ -153,7 +155,7 @@ void ShopManager::GenerateShopList(registry::ItemRegistry& itemRegistry)
         static_cast<uint32_t>(shopInfo.moneyType)),
       .goodsType = static_cast<ShopList::Goods::GoodsType>(
         static_cast<uint32_t>(shopInfo.goodsType)),
-      .recommendType = isTemporary ? 1u : 0u,
+      .recommendType = isRecommended ? 1u : 0u,
       .recommendNo = recommendNo,
       .giftType = item.characterPartInfo
         ? ShopList::Goods::GiftType::CanGift
