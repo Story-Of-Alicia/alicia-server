@@ -15335,3 +15335,71 @@ collection:
     priceRanges:
     - range: 1
       price: 10000
+- tid: 10502
+  type: 0
+  level: 1
+  name: 'Snowcap Fleece Headband'
+  characterPartInfo:
+    characterId: 20
+    slot: 1
+  itemIndex:
+    category: 1
+    subcategory: 4
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 15000
+- tid: 30502
+  type: 0
+  level: 1
+  name: 'Wintergreen Fleece Beret'
+  characterPartInfo:
+    characterId: 10
+    slot: 1
+  itemIndex:
+    category: 1
+    subcategory: 4
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 15000
+- tid: 10503
+  type: 0
+  level: 0
+  name: 'Snowcap Elf Dress'
+  characterPartInfo:
+    characterId: 20
+    slot: 48
+  itemIndex:
+    category: 1
+    subcategory: 2
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 50000
+- tid: 30503
+  type: 0
+  level: 1
+  name: 'Wintergreen Elf Suit'
+  characterPartInfo:
+    characterId: 10
+    slot: 48
+  itemIndex:
+    category: 1
+    subcategory: 2
+  shopInfo:
+    isPurchasable: true
+    moneyType: 0
+    goodsType: 2
+    priceRanges:
+    - range: 1
+      price: 50000
