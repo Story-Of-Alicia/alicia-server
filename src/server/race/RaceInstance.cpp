@@ -667,6 +667,39 @@ data::Uid RaceInstance::GetBotControllerUid() const noexcept
   return _botControllerUid;
 }
 
+void RaceInstance::SetObservers(const std::unordered_set<data::Uid>& observers)
+{
+  _loadingObservers = observers;
+
+  _observerItemDecks.clear();
+  _observers.clear();
+  for (const data::Uid characterUid : observers)
+    _observers.emplace(characterUid, _tracker.ReserveCharacterOid());
+}
+
+const std::unordered_map<data::Uid, tracker::Oid>& RaceInstance::GetObservers() const noexcept
+{
+  return _observers;
+}
+
+void RaceInstance::RemoveObserver(const data::Uid characterUid)
+{
+  _observers.erase(characterUid);
+  _loadingObservers.erase(characterUid);
+  _observerItemDecks.erase(characterUid);
+}
+
+void RaceInstance::SetObserverLoaded(const data::Uid characterUid)
+{
+  _loadingObservers.erase(characterUid);
+}
+
+void RaceInstance::RespawnItemDeckForObservers(const tracker::Oid itemDeckOid)
+{
+  for (auto& spawnedItemDecks : _observerItemDecks | std::views::values)
+    spawnedItemDecks.erase(itemDeckOid);
+}
+
 std::optional<RaceInstance::PendingDifficultyAdvance> RaceInstance::TakePendingDifficultyAdvance() noexcept
 {
   const auto pending = _pendingDifficultyAdvance;
@@ -690,6 +723,13 @@ void RaceInstance::TickLoading()
   // If not all the racers have loaded yet and the timeout has not been reached yet
   // do not start the race.
   if (not allRacersLoaded && not loadTimeoutReached)
+    return;
+
+  // Give the observers a while to load as well, so that they do not miss the start.
+  constexpr std::chrono::seconds ObserverLoadingTimeout{20};
+  const bool observerTimeoutReached =
+    Clock::now() >= _loadingStartTimePoint + ObserverLoadingTimeout;
+  if (not _loadingObservers.empty() && not observerTimeoutReached && not loadTimeoutReached)
     return;
 
   if (loadTimeoutReached)
@@ -745,6 +785,29 @@ void RaceInstance::TickLoading()
 
   // Broadcast the race countdown.
   _raceNetworkHandler.Broadcast(*this, raceCountdown);
+
+  // The movement is sent through the UDP relay, just like between the racers.
+  // Have the racers also send it through this server, in case it does not reach the observers.
+  // The clients reset this after each race.
+  if (not _observers.empty())
+  {
+    this->GetRoom([this](const Room& room)
+    {
+      for (const auto& [characterUid, player] : room.GetPlayers())
+      {
+        if (not _tracker.IsRacer(characterUid))
+          continue;
+
+        const protocol::AcCmdCRRelayCommandNotify relayNotify{};
+        _raceNetworkHandler.GetCommandServer().QueueCommand<decltype(relayNotify)>(
+          player.GetClientId(),
+          [relayNotify]()
+          {
+            return relayNotify;
+          });
+      }
+    });
+  }
 }
 
 void RaceInstance::TickRacing()
@@ -770,12 +833,13 @@ void RaceInstance::TickRacing()
   if (not raceTimeoutReached)
     return;
 
-  // Broadcast the race final (only to participants).
+  // Broadcast the race final (only to participants and observers).
   this->GetRoom([this](const Room& room)
   {
     for (const auto& [characterUid, player] : room.GetPlayers())
     {
-      const bool isParticipant = _tracker.IsRacer(characterUid);
+      const bool isParticipant = _tracker.IsRacer(characterUid)
+        || _observers.contains(characterUid);
       if (not isParticipant)
         continue;
 
@@ -822,6 +886,7 @@ void RaceInstance::TickActiveRaceContent()
 {
   // Tick active race content
   this->TickItemSpawners();
+  this->TickObserverItemSpawners();
   if (_parameters.gameMode != protocol::GameMode::Mission and
       this->GetGameModeId() == static_cast<registry::GameModeId>(protocol::GameMode::Magic))
   {
@@ -939,6 +1004,48 @@ void RaceInstance::TickItemSpawners()
   // Flip first pass item spawn logic
   if (this->GetTracker().firstPassItemSpawn)
     this->GetTracker().firstPassItemSpawn = false;
+}
+
+void RaceInstance::TickObserverItemSpawners()
+{
+  if (_observers.empty())
+    return;
+
+  this->GetRoom([this](Room& room)
+  {
+    for (const data::Uid characterUid : _observers | std::views::keys)
+    {
+      // The client has nowhere to put the items until it loads into the race.
+      if (_loadingObservers.contains(characterUid) || not room.HasPlayer(characterUid))
+        continue;
+
+      const ClientId clientId = room.GetPlayer(characterUid).GetClientId();
+      auto& spawnedItemDecks = _observerItemDecks[characterUid];
+
+      // Observers can watch any part of the course, so the distance does not matter.
+      // Their client only hides items which are far away from its own horse, and they have none.
+      for (const auto& itemDeck : _tracker.GetItemDecks() | std::views::values)
+      {
+        if (not spawnedItemDecks.insert(itemDeck.oid).second)
+          continue;
+
+        const protocol::AcCmdRCCreateItem spawn{
+          .itemId = itemDeck.oid,
+          .itemType = itemDeck.currentItem,
+          .position = itemDeck.position,
+          .spawnStyle = 0,
+          .spawnerId = 0,
+          .sizeLevel = 0};
+
+        _raceNetworkHandler.GetCommandServer().QueueCommand<decltype(spawn)>(
+          clientId,
+          [spawn]()
+          {
+            return spawn;
+          });
+      }
+    }
+  });
 }
 
 void RaceInstance::TickMagicGauge()

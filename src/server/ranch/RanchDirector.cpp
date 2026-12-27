@@ -1008,6 +1008,34 @@ void RanchDirector::SummonCharacter(
   }
 }
 
+bool RanchDirector::SendObserverState(
+  const data::Uid characterUid,
+  const bool isObserver)
+{
+  try
+  {
+    const auto clientId = GetClientIdByCharacterUid(characterUid);
+
+    const protocol::RanchCommandOpCmdOK response{
+      .observerState = isObserver
+        ? protocol::RanchCommandOpCmdOK::Observer::Enabled
+        : protocol::RanchCommandOpCmdOK::Observer::Disabled};
+
+    _commandServer.QueueCommand<protocol::RanchCommandOpCmdOK>(
+      clientId,
+      [response]()
+      {
+        return response;
+      });
+    return true;
+  }
+  catch (const std::exception&)
+  {
+    // The character is not on any ranch.
+    return false;
+  }
+}
+
 void RanchDirector::SendStorageNotification(
   data::Uid characterUid,
   protocol::AcCmdCRRequestStorage::Category category)
@@ -5345,14 +5373,20 @@ void RanchDirector::HandleOpCmd(
     return;
   }
 
-  for (const auto response : result.commandVerdict->result)
+  // Every response sets the observer state of the client, so it has to match the current one.
+  const auto observerState = GetServerInstance().GetRoomSystem().IsObserver(clientContext.characterUid)
+    ? protocol::RanchCommandOpCmdOK::Observer::Enabled
+    : protocol::RanchCommandOpCmdOK::Observer::Disabled;
+
+  for (const auto& response : result.commandVerdict->result)
   {
     _commandServer.QueueCommand<protocol::RanchCommandOpCmdOK>(
       clientId,
-      [response = std::move(response)]()
+      [response, observerState]()
       {
         return protocol::RanchCommandOpCmdOK{
-          .feedback = response};
+          .feedback = response,
+          .observerState = observerState};
       });
   }
 }

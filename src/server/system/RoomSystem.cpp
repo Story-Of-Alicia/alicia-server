@@ -83,6 +83,35 @@ std::vector<Room::Snapshot> RoomSystem::GetRoomsSnapshot()
   return rooms;
 }
 
+bool RoomSystem::IsCharacterInRoom(const data::Uid characterUid)
+{
+  std::scoped_lock roomsLock(_roomsLock);
+
+  for (auto& entry : _rooms | std::views::values)
+  {
+    std::scoped_lock roomLock(entry.mutex);
+    if (entry.room.HasPlayer(characterUid) || entry.room.IsPlayerQueued(characterUid))
+      return true;
+  }
+
+  return false;
+}
+
+void RoomSystem::SetObserver(const data::Uid characterUid, const bool isObserver)
+{
+  std::scoped_lock lock(_observersLock);
+  if (isObserver)
+    _observers.emplace(characterUid);
+  else
+    _observers.erase(characterUid);
+}
+
+bool RoomSystem::IsObserver(const data::Uid characterUid)
+{
+  std::scoped_lock lock(_observersLock);
+  return _observers.contains(characterUid);
+}
+
 void RoomSystem::DeleteRoom(const uint32_t uid)
 {
   std::scoped_lock lock(_roomsLock);

@@ -45,6 +45,11 @@ public:
 
   [[nodiscard]] std::vector<Room::Snapshot> GetRoomsSnapshot();
 
+  [[nodiscard]] bool IsCharacterInRoom(data::Uid characterUid);
+
+  void SetObserver(data::Uid characterUid, bool isObserver);
+  [[nodiscard]] bool IsObserver(data::Uid characterUid);
+
 private:
   struct Entry
   {
@@ -55,6 +60,9 @@ private:
   uint32_t _sequencedId = 0;
   std::mutex _roomsLock;
   std::unordered_map<uint32_t, Entry> _rooms;
+
+  std::mutex _observersLock;
+  std::unordered_set<data::Uid> _observers;
 };
 
 } // namespace server

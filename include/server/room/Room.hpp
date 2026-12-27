@@ -55,7 +55,11 @@ public:
       Solo, Red, Blue
     };
 
-    explicit Player(network::ClientId clientId) : _clientId(clientId) {}
+    explicit Player(network::ClientId clientId, bool isObserver = false)
+      : _isObserver(isObserver)
+      , _clientId(clientId)
+    {
+    }
 
     bool ToggleReady();
     void SetReady(bool ready);
@@ -63,10 +67,13 @@ public:
     void SetTeam(Team team);
     [[nodiscard]] Team GetTeam() const;
     network::ClientId GetClientId() const;
+    //! Whether the player only watches the races of the room.
+    [[nodiscard]] bool IsObserver() const;
   
   private:
     bool _isReady = false;
     Team _team = Team::Solo;
+    bool _isObserver = false;
 
     const network::ClientId _clientId;
   };
@@ -115,12 +122,18 @@ public:
     TeamImbalance
   };
 
+  static constexpr size_t MaxObserverCount = 4;
+
   explicit Room(uint32_t uid);
 
   [[nodiscard]] bool IsRoomFull() const;
-  bool QueuePlayer(data::Uid characterUid);
+  [[nodiscard]] bool IsObserverFull() const;
+  //! Whether the room allows observers. (exclude training rooms)
+  [[nodiscard]] bool AllowsObservers() const;
+  bool QueuePlayer(data::Uid characterUid, bool isObserver = false);
   bool DequeuePlayer(data::Uid characterUid);
-  bool AddPlayer(network::ClientId clientId, data::Uid characterUid);
+  [[nodiscard]] bool IsPlayerQueued(data::Uid characterUid) const;
+  bool AddPlayer(network::ClientId clientId, data::Uid characterUid, bool isObserver = false);
   void RemovePlayer(data::Uid characterUid);
   [[nodiscard]] Player& GetPlayer(data::Uid characterUid);
   bool HasPlayer(data::Uid characterUid) const;
@@ -130,7 +143,11 @@ public:
 
   [[nodiscard]] uint32_t GetUid() const;
   [[nodiscard]] bool IsRoomPlaying() const;
+  //! Count of the players in the room, without observers.
   [[nodiscard]] size_t GetPlayerCount() const;
+  [[nodiscard]] size_t GetObserverCount() const;
+  //! Whether there are neither players nor observers in the room.
+  [[nodiscard]] bool IsEmpty() const;
 
   [[nodiscard]] Details& GetRoomDetails();
   [[nodiscard]] Snapshot GetRoomSnapshot() const;
@@ -141,6 +158,7 @@ private:
   Details _details;
   uint32_t _uid{};
   std::unordered_set<data::Uid> _queuedPlayers;
+  std::unordered_set<data::Uid> _queuedObservers;
   std::unordered_map<data::Uid, Player> _players;
   bool _roomIsPlaying{};
   WinStreak _winStreak;

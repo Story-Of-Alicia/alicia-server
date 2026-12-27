@@ -67,6 +67,7 @@ struct Racer
   std::string name{};
   bool isReady{};
   TeamColor teamColor{TeamColor::None};
+  //! observer flag
   bool isHidden{};
   bool isNPC{};
 
@@ -590,16 +591,19 @@ struct AcCmdCRStartRaceNotify
   //! Weather (MapWeatherInfo)
   //! Snow has snow, rain only has cloudy weather
   uint32_t weatherType{};
-  uint8_t unk17{};
 
-  // List size specified with a byte. Max size 8
-  struct Unk18Element
+  // for observers
+  bool hasRacerSkills{false};
+  //! Skills of a racer shown to the observers.
+  struct RacerSkills
   {
-    uint16_t unk0{};
-    // List size specified with a byte. Max size 3
-    std::vector<uint32_t> unk1{};
+    uint16_t oid{};
+    // List size specified with a byte. The client ignores the entry
+    // unless there are exactly 3 skills (slot 1, slot 2, bonus).
+    std::vector<uint32_t> skills{};
   };
-  std::vector<Unk18Element> unk18{};
+  // List size specified with a byte. Max size 8
+  std::vector<RacerSkills> racerSkills{};
 
   static Command GetCommand()
   {

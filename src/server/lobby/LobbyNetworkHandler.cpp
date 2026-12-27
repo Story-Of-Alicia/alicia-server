@@ -1122,11 +1122,40 @@ void LobbyNetworkHandler::SendLoginCancel(
     });
 }
 
+namespace
+{
+
+//! Marks the name of a room as locked.
+//! Trims the name to what the client can store, without splitting a character.
+std::string GetLockedRoomName(const std::string& name)
+{
+  constexpr size_t MaxRoomNameBytes = 30;
+
+  std::string lockedName = "[PW] " + name;
+  while (locale::FromUtf8(lockedName).size() > MaxRoomNameBytes)
+  {
+    // Drop the continuation bytes of the last UTF-8 character and then its first byte.
+    while ((static_cast<uint8_t>(lockedName.back()) & 0xC0) == 0x80)
+      lockedName.pop_back();
+    lockedName.pop_back();
+  }
+
+  return lockedName;
+}
+
+} // namespace
+
 void LobbyNetworkHandler::HandleRoomList(
   const ClientId clientId,
   const protocol::AcCmdCLRoomList& command)
 {
   constexpr uint32_t RoomsPerPage = 9;
+
+  // The client shows the lock icon and asks for the password based on the same flag.
+  // Observers do not need the password, so mark the locked rooms in the name for them instead.
+  const auto& clientContext = GetClientContext(clientId);
+  const bool isObserver = _serverInstance.GetRoomSystem().IsObserver(clientContext.characterUid)
+    && command.teamMode != protocol::TeamMode::Single;
 
   protocol::LobbyCommandRoomListOK response{
     .gameMode = command.gameMode,
@@ -1205,16 +1234,23 @@ void LobbyNetworkHandler::HandleRoomList(
         protocol::LobbyCommandRoomListOK::Room::State::Waiting;
 
       roomResponse.uid = room.uid;
+      roomResponse.name = room.details.name;
       if (not room.details.password.empty())
       {
-        roomResponse.isLocked = true;
+        if (isObserver)
+          roomResponse.name = GetLockedRoomName(room.details.name);
+        else
+          roomResponse.isLocked = true;
       }
 
       roomResponse.playerCount = static_cast<uint8_t>(room.playerCount);
       roomResponse.maxPlayerCount = static_cast<uint8_t>(room.details.maxPlayerCount);
+      // The client ignores clicks on full rooms, but observers do not take up player slots.
+      if (isObserver && roomResponse.playerCount >= roomResponse.maxPlayerCount)
+        roomResponse.maxPlayerCount = roomResponse.playerCount + 1;
+
       // todo: skill bracket
       roomResponse.skillBracket = protocol::LobbyCommandRoomListOK::Room::SkillBracket::Experienced;
-      roomResponse.name = room.details.name;
       roomResponse.map = room.details.courseId;
     }
   }
@@ -1305,7 +1341,10 @@ void LobbyNetworkHandler::HandleMakeRoom(
   const auto& clientContext = GetClientContext(clientId);
   uint32_t createdRoomUid{0};
 
-  if (not _serverInstance.GetHorseSystem().CanCharacterRace(clientContext.characterUid))
+  const bool isObserver = _serverInstance.GetRoomSystem().IsObserver(clientContext.characterUid);
+
+  if (not isObserver
+    && not _serverInstance.GetHorseSystem().CanCharacterRace(clientContext.characterUid))
   {
     spdlog::warn(
       "Character '{}' attempted to create a room with an exhausted or invalid mount",
@@ -1336,7 +1375,7 @@ void LobbyNetworkHandler::HandleMakeRoom(
   }
 
   _serverInstance.GetRoomSystem().CreateRoom(
-    [&createdRoomUid, &command, characterUid = clientContext.characterUid](
+    [&createdRoomUid, &command, isObserver, characterUid = clientContext.characterUid](
       Room& room)
     {
       const bool isTraining = command.playerCount == 1;
@@ -1392,7 +1431,7 @@ void LobbyNetworkHandler::HandleMakeRoom(
       room.GetRoomDetails().courseId = isTraining ? 1 : 10002;
 
       // Queue the master as a player.
-      room.QueuePlayer(characterUid);
+      room.QueuePlayer(characterUid, isObserver && room.AllowsObservers());
       createdRoomUid = room.GetUid();
     });
 
@@ -1459,7 +1498,10 @@ void LobbyNetworkHandler::HandleEnterRoom(
 {
   const auto& clientContext = GetClientContext(clientId);
 
-  if (not _serverInstance.GetHorseSystem().CanCharacterRace(clientContext.characterUid))
+  const bool isObserver = _serverInstance.GetRoomSystem().IsObserver(clientContext.characterUid);
+
+  if (not isObserver
+    && not _serverInstance.GetHorseSystem().CanCharacterRace(clientContext.characterUid))
   {
     spdlog::warn(
       "Character '{}' attempted to enter room '{}' with an exhausted or invalid mount",
@@ -1489,20 +1531,24 @@ void LobbyNetworkHandler::HandleEnterRoom(
   {
     _serverInstance.GetRoomSystem().GetRoom(
       command.roomUid,
-      [&isAuthorized, &isRoomFull, &command, characterUid = clientContext.characterUid](
+      [&isAuthorized, &isRoomFull, &command, isObserver, characterUid = clientContext.characterUid](
         Room& room)
       {
-        const auto& roomPassword = room.GetRoomDetails().password;
-        if (not roomPassword.empty())
-          isAuthorized = roomPassword == command.password;
-        else
-          isAuthorized = true;
+        const bool entersAsObserver = isObserver && room.AllowsObservers();
 
-        isRoomFull = room.IsRoomFull();
+        // Observers do not need the password.
+        const auto& roomPassword = room.GetRoomDetails().password;
+        isAuthorized = entersAsObserver
+          || roomPassword.empty()
+          || roomPassword == command.password;
+
+        isRoomFull = entersAsObserver
+          ? room.IsObserverFull()
+          : room.IsRoomFull();
         if (not isAuthorized or isRoomFull)
           return;
 
-        room.QueuePlayer(characterUid);
+        room.QueuePlayer(characterUid, entersAsObserver);
       });
   }
   catch (const std::exception&)

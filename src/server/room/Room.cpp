@@ -19,6 +19,7 @@
 
 #include "server/room/Room.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <ranges>
 #include <stdexcept>
@@ -58,6 +59,11 @@ network::ClientId Room::Player::GetClientId() const
   return _clientId;
 }
 
+bool Room::Player::IsObserver() const
+{
+  return _isObserver;
+}
+
 Room::Room(uint32_t uid)
   : _uid(uid)
 {
@@ -65,11 +71,30 @@ Room::Room(uint32_t uid)
 
 bool Room::IsRoomFull() const
 {
-  return _players.size() + _queuedPlayers.size() >= _details.maxPlayerCount;
+  return GetPlayerCount() + _queuedPlayers.size() >= _details.maxPlayerCount;
 }
 
-bool Room::QueuePlayer(data::Uid characterUid)
+bool Room::IsObserverFull() const
 {
+  return GetObserverCount() + _queuedObservers.size() >= MaxObserverCount;
+}
+
+bool Room::AllowsObservers() const
+{
+  return _details.teamMode != TeamMode::Single;
+}
+
+bool Room::QueuePlayer(data::Uid characterUid, const bool isObserver)
+{
+  if (isObserver)
+  {
+    if (IsObserverFull())
+      return false;
+
+    _queuedObservers.emplace(characterUid);
+    return true;
+  }
+
   if (IsRoomFull())
     return false;
 
@@ -79,16 +104,29 @@ bool Room::QueuePlayer(data::Uid characterUid)
 
 bool Room::DequeuePlayer(data::Uid characterUid)
 {
-  return _queuedPlayers.erase(characterUid) != 0;
+  const bool wasPlayerQueued = _queuedPlayers.erase(characterUid) != 0;
+  const bool wasObserverQueued = _queuedObservers.erase(characterUid) != 0;
+  return wasPlayerQueued || wasObserverQueued;
 }
 
-bool Room::AddPlayer(network::ClientId clientId, data::Uid characterUid)
+bool Room::IsPlayerQueued(data::Uid characterUid) const
 {
-  if (_players.size() >= _details.maxPlayerCount)
+  return _queuedPlayers.contains(characterUid) || _queuedObservers.contains(characterUid);
+}
+
+bool Room::AddPlayer(
+  network::ClientId clientId,
+  data::Uid characterUid,
+  const bool isObserver)
+{
+  const bool isFull = isObserver
+    ? GetObserverCount() >= MaxObserverCount
+    : GetPlayerCount() >= _details.maxPlayerCount;
+  if (isFull)
     return false;
 
-  Player player{clientId};
-  if (_details.teamMode == TeamMode::Team)
+  Player player{clientId, isObserver};
+  if (_details.teamMode == TeamMode::Team && not isObserver)
   {
       size_t redTeamCount = 0;
       size_t blueTeamCount = 0;
@@ -123,6 +161,7 @@ bool Room::AddPlayer(network::ClientId clientId, data::Uid characterUid)
   }
 
   _queuedPlayers.erase(characterUid);
+  _queuedObservers.erase(characterUid);
   const auto& [iter, inserted] = _players.try_emplace(characterUid, player);
   if (not inserted)
     throw std::runtime_error("Player already exists");
@@ -154,8 +193,16 @@ Room::PreventStartReason Room::CanRoomStart()
   uint32_t blueTeamCount = 0;
   const data::Uid masterUid = this->GetRoomDetails().masterUid;
 
+  // A race needs at least one racer. Can happen if an observer is the master of the room.
+  if (GetPlayerCount() == 0)
+    return PreventStartReason::NotAllPlayersReady;
+
   for (const auto& [characterUid, player] : this->GetPlayers())
   {
+    // Observers do not race, do not wait for them.
+    if (player.IsObserver())
+      continue;
+
     switch (player.GetTeam())
     {
       case Room::Player::Team::Red:
@@ -168,7 +215,6 @@ Room::PreventStartReason Room::CanRoomStart()
         break;
     }
 
-    // todo: observer
     const bool isRoomMaster = characterUid == masterUid;
 
     // Only count the ready state of player which are not masters.
@@ -203,7 +249,19 @@ bool Room::IsRoomPlaying() const
 
 size_t Room::GetPlayerCount() const
 {
-  return _players.size();
+  return _players.size() - GetObserverCount();
+}
+
+size_t Room::GetObserverCount() const
+{
+  return static_cast<size_t>(std::ranges::count_if(
+    _players | std::views::values,
+    &Player::IsObserver));
+}
+
+bool Room::IsEmpty() const
+{
+  return _players.empty();
 }
 
 Room::Details& Room::GetRoomDetails()
@@ -228,7 +286,7 @@ Room::Snapshot Room::GetRoomSnapshot() const
   return Snapshot{
     .uid = _uid,
     .details = _details,
-    .playerCount = _players.size(),
+    .playerCount = GetPlayerCount(),
     .isPlaying = _roomIsPlaying,
     .winStreak = _winStreak,
     .teamStreakCharacterUid = teamStreakCharacterUid,

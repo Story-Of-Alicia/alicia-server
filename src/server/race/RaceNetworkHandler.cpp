@@ -826,7 +826,11 @@ void RaceNetworkHandler::HandleEnterRoom(
   const bool doesRoomExist = _serverInstance.GetRoomSystem().RoomExists(
     command.roomUid);
 
-  const bool canRace = _serverInstance.GetHorseSystem().CanCharacterRace(
+  const bool isObserver = _serverInstance.GetRoomSystem().IsObserver(
+    command.characterUid);
+
+  // Observers do not race, so it does not matter whether they are able to.
+  const bool canRace = isObserver || _serverInstance.GetHorseSystem().CanCharacterRace(
     command.characterUid);
 
   // Determine the racer count and whether the room is full.
@@ -835,10 +839,13 @@ void RaceNetworkHandler::HandleEnterRoom(
   {
     _serverInstance.GetRoomSystem().GetRoom(
       command.roomUid,
-      [&isOvercrowded, clientId, characterUid = command.characterUid](Room& room)
+      [&isOvercrowded, clientId, characterUid = command.characterUid, isObserver](Room& room)
       {
         // If the player is not able to be added, the room is full.
-        isOvercrowded = not room.AddPlayer(clientId, characterUid);
+        isOvercrowded = not room.AddPlayer(
+          clientId,
+          characterUid,
+          isObserver && room.AllowsObservers());
       });
   }
 
@@ -997,13 +1004,15 @@ void RaceNetworkHandler::HandleEnterRoom(
     protocolRacer.isMaster = characterUid == roomMasterUid;
 
     bool isPlayerReady = false;
+    bool isPlayerObserver = false;
     Room::Player::Team team;
 
     _serverInstance.GetRoomSystem().GetRoom(
       clientContext.roomUid,
-      [&isPlayerReady, &team, characterUid](Room& room)
+      [&isPlayerReady, &isPlayerObserver, &team, characterUid](Room& room)
       {
         const auto& player = room.GetPlayer(characterUid);
+        isPlayerObserver = player.IsObserver();
         isPlayerReady = player.IsReady();
         team = player.GetTeam();
       });
@@ -1012,7 +1021,7 @@ void RaceNetworkHandler::HandleEnterRoom(
     const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
       characterUid);
     characterRecord.Immutable(
-      [this, isPlayerReady, team, &protocolRacer](
+      [this, isPlayerReady, isPlayerObserver, team, &protocolRacer](
         const data::Character& character)
       {
         const auto& settingsRecord = GetServerInstance().GetDataDirector().GetSettings(character.settingsUid());
@@ -1042,7 +1051,7 @@ void RaceNetworkHandler::HandleEnterRoom(
         protocolRacer.uid = character.uid();
         protocolRacer.name = character.name();
         protocolRacer.role = static_cast<protocol::Racer::Role>(character.role());
-        protocolRacer.isHidden = false;
+        protocolRacer.isHidden = isPlayerObserver;
         protocolRacer.isNPC = false;
         protocolRacer.isReady = isPlayerReady;
 
@@ -1289,6 +1298,10 @@ void RaceNetworkHandler::HandleChangeTeam(
     [&command](Room& room)
     {
       auto& player = room.GetPlayer(command.characterOid);
+      // Observers are not a part of any team.
+      if (player.IsObserver())
+        return;
+
       switch (command.teamColor)
       {
         case protocol::TeamColor::Red:
@@ -1390,6 +1403,8 @@ void RaceNetworkHandler::HandleLeaveRoom(ClientId clientId)
     }
   }
 
+  raceInstance.RemoveObserver(clientContext.characterUid);
+
   data::Uid roomMasterUid{data::InvalidUid};
   _serverInstance.GetRoomSystem().GetRoom(
     clientContext.roomUid,
@@ -1426,9 +1441,19 @@ void RaceNetworkHandler::HandleLeaveRoom(ClientId clientId)
         clientContext.roomUid,
         [&candidates](const Room& room)
         {
-          std::ranges::copy(
-            room.GetPlayers() | std::views::keys,
-            std::back_inserter(candidates));
+          for (const auto& [characterUid, player] : room.GetPlayers())
+          {
+            if (not player.IsObserver())
+              candidates.emplace_back(characterUid);
+          }
+
+          // Only leave the room to an observer when there is nobody else.
+          if (candidates.empty())
+          {
+            std::ranges::copy(
+              room.GetPlayers() | std::views::keys,
+              std::back_inserter(candidates));
+          }
         });
     }
     else
@@ -1488,7 +1513,7 @@ void RaceNetworkHandler::HandleLeaveRoom(ClientId clientId)
     raceInstance.GetRoom(
       [this, &roomEmpty](const Room& room)
       {
-        if (room.GetPlayerCount() != 0)
+        if (not room.IsEmpty())
           // Room is not empty
           return;
 
@@ -1519,12 +1544,20 @@ void RaceNetworkHandler::HandleReadyRace(
   const auto& clientContext = GetClientContext(clientId);
 
   bool isPlayerReady = false;
+  bool isObserver = false;
   _serverInstance.GetRoomSystem().GetRoom(
     clientContext.roomUid,
-    [&isPlayerReady, characterUid = clientContext.characterUid](Room& room)
+    [&isPlayerReady, &isObserver, characterUid = clientContext.characterUid](Room& room)
     {
-      isPlayerReady = room.GetPlayer(characterUid).ToggleReady();
+      auto& player = room.GetPlayer(characterUid);
+      isObserver = player.IsObserver();
+      if (not isObserver)
+        isPlayerReady = player.ToggleReady();
     });
+
+  // Nobody waits for observers, the other clients do not even show them.
+  if (isObserver)
+    return;
 
   const protocol::AcCmdCRReadyRaceNotify notify{
     .characterUid = clientContext.characterUid,
@@ -1658,9 +1691,21 @@ void RaceNetworkHandler::HandleStartRace(
     roomUid,
     [&raceInstance](Room& room)
     {
-      // todo: observers
+      std::unordered_set<data::Uid> observers;
       for (const auto& [characterUid, roomPlayer] : room.GetPlayers())
       {
+        if (roomPlayer.IsObserver())
+          observers.emplace(characterUid);
+      }
+
+      raceInstance.SetObservers(observers);
+
+      for (const auto& [characterUid, roomPlayer] : room.GetPlayers())
+      {
+        // Observers are not a part of the race, they only watch it.
+        if (roomPlayer.IsObserver())
+          continue;
+
         auto& racer = raceInstance.GetTracker().AddRacer(characterUid);
         racer.state = tracker::RaceTracker::Racer::State::Loading;
         switch (roomPlayer.GetTeam())
@@ -1779,6 +1824,28 @@ void RaceNetworkHandler::HandleStartRace(
         }
       }
 
+      // The observers have to be listed too. The clients know that they are observers
+      // from the room, they only connect to them and do not create a racer.
+      // Without its own entry an observer never opens its P2P sockets and crashes.
+      for (const auto& [characterUid, oid] : raceInstance.GetObservers())
+      {
+        const auto observerClientId = FindClientIdByCharacterUid(characterUid);
+        if (not observerClientId)
+          continue;
+
+        auto& protocolObserver = notify.racers.emplace_back(
+          protocol::AcCmdCRStartRaceNotify::Player{
+            .oid = oid,
+            .p2dId = GetOrCreateP2dId(*observerClientId),
+            .teamColor = protocol::TeamColor::None});
+
+        GetServerInstance().GetDataDirector().GetCharacter(characterUid).Immutable(
+          [&protocolObserver](const data::Character& character)
+          {
+            protocolObserver.name = character.name();
+          });
+      }
+
       const uint32_t raceWeatherType = GetRaceWeatherType(
         GetServerInstance().GetSystemContentRegistry(),
         GetServerInstance().GetWeatherRegistry());
@@ -1791,6 +1858,9 @@ void RaceNetworkHandler::HandleStartRace(
       raceInstance.GetRoom(
         [this, &raceInstance, &notify, isEligibleForSkills, raceWeatherType](const Room& room)
         {
+          // Skills of the racers, collected for the observers.
+          std::vector<protocol::AcCmdCRStartRaceNotify::RacerSkills> racerSkills;
+
           for (const auto& [characterUid, player] : room.GetPlayers())
           {
             if (not raceInstance.GetTracker().IsRacer(characterUid))
@@ -1877,6 +1947,11 @@ void RaceNetworkHandler::HandleStartRace(
 
               const auto bonusSkillIdx = bonusSkillDist(server::util::GetRandomEngine());
               notify.racerActiveSkillSet.skills[2] = bonusSkillIds[bonusSkillIdx];
+
+              const auto& skills = notify.racerActiveSkillSet.skills;
+              racerSkills.emplace_back(protocol::AcCmdCRStartRaceNotify::RacerSkills{
+                .oid = racer.oid,
+                .skills = {skills.begin(), skills.end()}});
             }
 
             _commandServer.QueueCommand<decltype(notify)>(
@@ -1884,6 +1959,32 @@ void RaceNetworkHandler::HandleStartRace(
               [notify]()
               {
                 return notify;
+              });
+          }
+
+          if (raceInstance.GetObservers().empty())
+            return;
+
+          // Observers get the same race, along with the skills of the racers.
+          auto observerNotify = notify;
+          observerNotify.weatherType = raceWeatherType;
+          observerNotify.racerActiveSkillSet = {};
+          observerNotify.hasRacerSkills = true;
+          observerNotify.racerSkills = std::move(racerSkills);
+
+          for (const auto& [characterUid, player] : room.GetPlayers())
+          {
+            const auto observerIter = raceInstance.GetObservers().find(characterUid);
+            if (observerIter == raceInstance.GetObservers().cend())
+              continue;
+
+            observerNotify.hostOid = observerIter->second;
+
+            _commandServer.QueueCommand<decltype(observerNotify)>(
+              player.GetClientId(),
+              [observerNotify]()
+              {
+                return observerNotify;
               });
           }
         });
@@ -1939,6 +2040,14 @@ void RaceNetworkHandler::HandleLoadingComplete(
 {
   auto& clientContext = GetClientContext(clientId);
   std::scoped_lock lock(_raceInstancesMutex);
+
+  if (auto& observedRaceInstance = GetRaceInstance(clientContext, false);
+    observedRaceInstance.GetObservers().contains(clientContext.characterUid))
+  {
+    observedRaceInstance.SetObserverLoaded(clientContext.characterUid);
+    return;
+  }
+
   auto& raceInstance = GetRaceInstance(clientContext);
   const auto& parameters = raceInstance.GetParameters();
 
@@ -2136,6 +2245,18 @@ void RaceNetworkHandler::HandleRaceResult(
   [[maybe_unused]] const protocol::AcCmdCRRaceResult& command)
 {
   const auto& clientContext = GetClientContext(clientId);
+
+  {
+    // Observers did not race, there is nothing to reward.
+    std::scoped_lock lock(_raceInstancesMutex);
+    const auto raceInstanceIter = _raceInstances.find(clientContext.roomUid);
+    if (raceInstanceIter != _raceInstances.cend()
+      && raceInstanceIter->second.GetObservers().contains(clientContext.characterUid))
+    {
+      return;
+    }
+  }
+
   const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
     clientContext.characterUid);
 
@@ -2694,8 +2815,14 @@ void RaceNetworkHandler::HandleRelayCommand(
     .member2 = command.member2};
 
   std::scoped_lock lock(_raceInstancesMutex);
-  // Get the room instance for this client
-  const auto& raceInstance = GetRaceInstance(clientContext);
+  // Get the room instance for this client.
+  // Observers may request the relay too, so do not check for a racer.
+  const auto& raceInstance = GetRaceInstance(clientContext, false);
+  if (not raceInstance.GetTracker().IsRacer(clientContext.characterUid)
+    && not raceInstance.GetObservers().contains(clientContext.characterUid))
+  {
+    return;
+  }
 
   // Relay the command to all other clients in the room
   this->BroadcastExceptCharacterUid(
@@ -2789,7 +2916,14 @@ void RaceNetworkHandler::HandleRelay(
 
   std::scoped_lock lock(_raceInstancesMutex);
   // Get the room instance for this client
-  const auto& raceInstance = GetRaceInstance(clientContext);
+  const auto& raceInstance = GetRaceInstance(clientContext, false);
+
+  // Observers have no racer, the others must not receive anything on their behalf.
+  if (raceInstance.GetObservers().contains(clientContext.characterUid))
+    return;
+
+  if (not raceInstance.GetTracker().IsRacer(clientContext.characterUid))
+    throw std::runtime_error("Client tried to relay a packet without being a racer");
 
   // Relay the command to all other clients in the room
 
@@ -3762,6 +3896,7 @@ void RaceNetworkHandler::HandleUserRaceItemGet(
   {
     raceRacer.trackedDecks.erase(deck.oid);
   }
+  raceInstance.RespawnItemDeckForObservers(deck.oid);
 }
 
 // Magic Targeting System Implementation for Bolt
@@ -4139,15 +4274,20 @@ void RaceNetworkHandler::HandleOpCmd(
     return;
   }
 
+  // Every response sets the observer state of the client, so it has to match the current one.
+  const auto observerState = GetServerInstance().GetRoomSystem().IsObserver(clientContext.characterUid)
+    ? protocol::RanchCommandOpCmdOK::Observer::Enabled
+    : protocol::RanchCommandOpCmdOK::Observer::Disabled;
+
   for (const auto& response : result.commandVerdict->result)
   {
     _commandServer.QueueCommand<protocol::RanchCommandOpCmdOK>(
       clientId,
-      [response = std::move(response)]()
+      [response, observerState]()
       {
         return protocol::RanchCommandOpCmdOK{
           .feedback = response,
-          .observerState = protocol::RanchCommandOpCmdOK::Observer::Disabled};
+          .observerState = observerState};
       });
   }
 }

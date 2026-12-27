@@ -146,6 +146,15 @@ void LobbyDirector::QueueClientLogout(
     });
   }
 
+  // The game client forgets the observer state when it closes.
+  const auto userInstanceIter = _userInstances.find(userName);
+  if (userInstanceIter != _userInstances.cend())
+  {
+    _serverInstance.GetRoomSystem().SetObserver(
+      userInstanceIter->second.characterUid,
+      false);
+  }
+
   _userInstances.erase(userName);
 }
 
