@@ -20,6 +20,7 @@
 #include "server/lobby/LobbyNetworkHandler.hpp"
 
 #include "server/ServerInstance.hpp"
+#include "server/ranch/Town.hpp"
 
 #include <libserver/data/helper/ProtocolHelper.hpp>
 
@@ -2352,6 +2353,14 @@ void LobbyNetworkHandler::HandleEnterRanch(
   const protocol::AcCmdCLEnterRanch& command)
 {
   const auto& clientContext = GetClientContext(clientId);
+
+  // The town has no owner and is never locked.
+  if (town::IsTown(command.rancherUid))
+  {
+    SendEnterRanchOK(clientId, command.rancherUid);
+    return;
+  }
+
   const auto rancherRecord = _serverInstance.GetDataDirector().GetCharacter(
     command.rancherUid);
 
@@ -2409,6 +2418,10 @@ void LobbyNetworkHandler::HandleEnterRanchRandomly(
     for (const auto& randomRancherUid : characterKeys)
     {
       const auto character = characters.Get(randomRancherUid);
+      // The cache also has entries of characters which are not loaded.
+      if (not character)
+        continue;
+
       character->Immutable([&availableRanches, requestingCharacterUid](const data::Character& character)
       {
         // Only consider ranches that are unlocked and that

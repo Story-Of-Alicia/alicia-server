@@ -55,6 +55,13 @@ public:
 
   std::vector<data::Uid> GetOnlineCharacters();
 
+  //! Finds a town channel which has space for another character.
+  [[nodiscard]] std::optional<data::Uid> FindTownChannel(
+    std::optional<uint32_t> channel) const;
+
+  //! Gets the UID of the rancher whose ranch the character currently visits.
+  [[nodiscard]] data::Uid GetVisitedRancherUid(data::Uid characterUid) const;
+
   void HandleNetworkTick() override;
   void HandleClientConnected(ClientId clientId) override;
   void HandleClientDisconnected(ClientId client) override;

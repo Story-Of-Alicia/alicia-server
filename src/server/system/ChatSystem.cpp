@@ -20,6 +20,7 @@
 #include "server/system/ChatSystem.hpp"
 
 #include "server/ServerInstance.hpp"
+#include "server/ranch/Town.hpp"
 #include "Version.hpp"
 
 #include <libserver/util/Util.hpp>
@@ -2414,6 +2415,58 @@ void ChatSystem::RegisterAdminCommands()
       return {
         std::format("Nobody with the name '{}' is online.", visitingCharacterName),
         "Use //online to view online players."};
+    });
+
+  // town command
+  _commandManager.RegisterCommand(
+    "town",
+    [this](
+      const std::span<const std::string>& arguments,
+      data::Uid characterUid) -> std::vector<std::string>
+    {
+      std::optional<uint32_t> channel;
+      if (not arguments.empty())
+      {
+        const auto& argument = arguments[0];
+        uint32_t value{};
+        const auto [end, error] = std::from_chars(
+          argument.data(), argument.data() + argument.size(), value);
+
+        if (error != std::errc{}
+          || end != argument.data() + argument.size()
+          || value < 1
+          || value > town::ChannelCount)
+        {
+          return {std::format(
+            "Invalid town channel. (//town [1-{}])", town::ChannelCount)};
+        }
+
+        channel = value;
+      }
+
+      auto& ranchDirector = _serverInstance.GetRanchDirector();
+
+      const auto visitedRancherUid = ranchDirector.GetVisitedRancherUid(characterUid);
+      if (visitedRancherUid == data::InvalidUid)
+        return {"You can only go to the town from a ranch."};
+
+      const bool isInTown = town::IsTown(visitedRancherUid);
+      if (isInTown && (not channel || town::GetChannelUid(*channel) == visitedRancherUid))
+        return {std::format("You are already in {}.", town::GetName(visitedRancherUid))};
+
+      const auto townUid = ranchDirector.FindTownChannel(channel);
+      if (not townUid)
+      {
+        return {channel
+          ? std::format("Town {} is full.", *channel)
+          : std::string("All town channels are full.")};
+      }
+
+      // A forced summon makes the client move to the ranch right away.
+      ranchDirector.SummonCharacter(
+        characterUid, true, town::GetName(*townUid), 0, *townUid);
+
+      return {std::format("Taking you to {}.", town::GetName(*townUid))};
     });
 
   // set command
