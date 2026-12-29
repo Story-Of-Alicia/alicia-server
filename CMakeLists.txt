@@ -121,6 +121,9 @@ add_executable(alicia-server
         src/server/ranch/BreedingMarket.cpp
         src/server/ranch/Genetics.cpp
         src/server/ranch/RanchDirector.cpp
+        src/server/ranch/RanchGround.cpp
+        src/server/ranch/RanchHerd.cpp
+        src/server/ranch/RanchHorseTraits.cpp
         src/server/room/Room.cpp
         src/server/system/ChatSystem.cpp
         src/server/system/HorseSystem.cpp
