@@ -115,7 +115,8 @@ words:
       prevent: true
     - word: '\bw+h+o+r+e+\b'
       prevent: true
-    - word: '\br+a+p+[e3]+\b'
+    # No trailing word boundary, so embedded forms like 'rapemedada' are caught too.
+    - word: '\br+a+p+[e3]+'
       prevent: true
     - word: '\br+[e3]+t+a+r+d+\b'
       prevent: true

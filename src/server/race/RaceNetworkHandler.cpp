@@ -1186,13 +1186,26 @@ void RaceNetworkHandler::HandleChangeRoomOptions(
   Room::Details updatedRoomDetails{};
   _serverInstance.GetRoomSystem().GetRoom(
     clientContext.roomUid,
-    [&options, &command, &updatedRoomDetails](Room& room)
+    [this, &options, &command, &updatedRoomDetails, &clientContext](Room& room)
     {
       auto& roomDetails = room.GetRoomDetails();
 
       if (options.test(0))
       {
-        roomDetails.name = command.name;
+        // Client moderates itself but enforce it server-side too.
+        // Moderate the room name if it is being changed.
+        if (_serverInstance.GetModerationSystem().Moderate(command.name).isPrevented)
+        {
+          spdlog::warn("Room {}'s name change by '{}' was prevented by moderation: '{}'",
+            room.GetUid(),
+            clientContext.userName,
+            command.name);
+        }
+        else
+        {
+          // Moderation passed, set name
+          roomDetails.name = command.name;
+        }
       }
       if (options.test(1))
       {
