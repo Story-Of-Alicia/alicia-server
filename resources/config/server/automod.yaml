@@ -86,11 +86,11 @@ words:
     - word: '\bt+r+n+y+\b'
       prevent: true
     - word: '\by+a+o+i+\b'
-      prevent: true
+      prevent: false
     - word: '\by+i+f+f+\b'
       prevent: true
     - word: '\by+u+r+i+\b'
-      prevent: true
+      prevent: false
     - word: '\bs+l+u+t+\b'
       prevent: true
     - word: '\bk+m+s+\b'
