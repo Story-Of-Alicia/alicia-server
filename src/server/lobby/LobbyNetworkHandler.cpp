@@ -2475,6 +2475,18 @@ void LobbyNetworkHandler::HandleSetIntroduction(
   const protocol::AcCmdCLSetIntroduction& command)
 {
   const auto& clientContext = GetClientContext(clientId);
+
+  // There is no cancel command for the introduction, so a blocked
+  // introduction is dropped and never stored or broadcast.
+  if (_serverInstance.GetModerationSystem().Moderate(command.introduction).isPrevented)
+  {
+    spdlog::warn("Character '{}' ('{}') tried to set a blocked introduction: '{}'",
+      clientContext.characterUid,
+      clientContext.userName,
+      command.introduction);
+    return;
+  }
+
   const auto characterRecord = _serverInstance.GetDataDirector().GetCharacter(
     clientContext.characterUid);
 

@@ -6245,9 +6245,12 @@ void RanchDirector::HandleChangeNickname(
   const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
     clientContext.characterUid);
 
-  // Check if the new nickname is valid.
+  // Check if the new nickname is valid and passes moderation.
   const bool isNicknameValid = locale::IsNameValid(command.newNickname, 16);
-  if (not isNicknameValid)
+  const auto moderationVerdict = _serverInstance.GetModerationSystem().Moderate(
+    command.newNickname);
+
+  if (not isNicknameValid or moderationVerdict.isPrevented)
   {
     SendChangeNicknameCancel(
       clientId,
@@ -6265,8 +6268,6 @@ void RanchDirector::HandleChangeNickname(
       protocol::ChangeNicknameError::DuplicateNickname);
     return;
   }
-
-  // todo: automod for the nickname
 
   bool hasItem = false;
   bool isNameClaimed = false;
@@ -6999,6 +7000,19 @@ void RanchDirector::HandleSendGift(
     {
       invokerCharacterName = character.name();
     });
+
+  // Moderate the gift message before processing the transaction.
+  if (_serverInstance.GetModerationSystem().Moderate(command.message).isPrevented)
+  {
+    spdlog::warn("Character '{}' ('{}') tried to send a gift with a blocked message: '{}'",
+      clientContext.characterUid,
+      invokerCharacterName,
+      command.message);
+
+    const protocol::AcCmdCRSendGiftCancel cancel{};
+    _commandServer.QueueCommand<decltype(cancel)>(clientId, [cancel](){ return cancel; });
+    return;
+  }
 
   // Get current shop list
   const auto& shopList = GetServerInstance().GetLobbyDirector().GetShopManager().GetShopList();
