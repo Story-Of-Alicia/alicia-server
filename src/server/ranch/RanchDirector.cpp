@@ -24,11 +24,15 @@
 #include "server/system/ItemSystem.hpp"
 
 #include <libserver/data/helper/ProtocolHelper.hpp>
+#include <libserver/network/command/proto/relay/RelayMessageDefinitions.hpp>
 #include <libserver/util/Locale.hpp>
 #include <libserver/util/Util.hpp>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstring>
 #include <ctime>
 #include <ranges>
 #include <unordered_set>
@@ -103,6 +107,50 @@ BreedingMarket::SnapshotFilter::Stat ConvertProtocolStallionStatToSnapshotStat(
     default:
       return BreedingMarket::SnapshotFilter::Stat::None;
   }
+}
+
+bool IsValidRanchCmdAction(
+  const protocol::AcCmdCRRanchCmdAction& command,
+  const tracker::Oid characterOid)
+{
+  using protocol::relay::RelayCommandId;
+
+  uint16_t oid{};
+  size_t bodySize = sizeof(oid);
+  std::array<float, 16> matrix{};
+
+  switch (static_cast<RelayCommandId>(command.actionId))
+  {
+    case RelayCommandId::NetSetState:
+      bodySize += sizeof(uint64_t);
+      break;
+    case RelayCommandId::NetSetLayerAnimation:
+      bodySize += sizeof(uint16_t);
+      break;
+    case RelayCommandId::ResetPosOther:
+      bodySize += sizeof(matrix);
+      break;
+    default:
+      return false;
+  }
+
+  if (command.body.size() != bodySize)
+    return false;
+
+  std::memcpy(&oid, command.body.data(), sizeof(oid));
+  if (oid != characterOid)
+    return false;
+
+  if (static_cast<RelayCommandId>(command.actionId) == RelayCommandId::ResetPosOther)
+  {
+    std::memcpy(matrix.data(), command.body.data() + sizeof(oid), sizeof(matrix));
+    return std::ranges::all_of(matrix, [](const float value)
+    {
+      return std::isfinite(value);
+    });
+  }
+
+  return true;
 }
 
 } // namespace anon
@@ -385,14 +433,13 @@ RanchDirector::RanchDirector(ServerInstance& serverInstance)
   _commandServer.RegisterCommandHandler<protocol::AcCmdRCMissionEvent>(
     [this](ClientId clientId, auto& command)
     {
-      protocol::AcCmdRCMissionEvent event
-      {
-        .event = protocol::AcCmdRCMissionEvent::MissionEvent::EVENT_CALL_NPC_RESULT,
-        .val1 = command.val1,
-        .val2 = 0x40'00'00'00,
-      };
+      HandleMissionEvent(clientId, command);
+    });
 
-      _commandServer.QueueCommand<decltype(event)>(clientId, [event](){return event;});
+  _commandServer.RegisterCommandHandler<protocol::AcCmdCRMountGroupForce>(
+    [this](ClientId clientId, auto& command)
+    {
+      HandleMountGroupForce(clientId, command);
     });
 
   _commandServer.RegisterCommandHandler<protocol::RanchCommandKickRanch>(
@@ -661,6 +708,106 @@ void RanchDirector::Tick()
   _scheduler.Tick();
 }
 
+void RanchDirector::TickHerd(const data::Uid rancherUid, RanchInstance& ranchInstance)
+{
+  constexpr std::chrono::seconds TraitsRefreshInterval{2};
+
+  const auto now = RanchHerd::Clock::now();
+  if (now >= ranchInstance.herdTraitsRefreshTime
+    || ranchInstance.herdTraitsHorseCount != ranchInstance.tracker.GetHorses().size())
+  {
+    ranchInstance.herdTraitsRefreshTime = now + TraitsRefreshInterval;
+    ranchInstance.herdTraitsHorseCount = ranchInstance.tracker.GetHorses().size();
+    RefreshHerdTraits(rancherUid, ranchInstance);
+  }
+
+  ranchInstance.herd.Tick(
+    ranchInstance.tracker.GetHorses(),
+    now,
+    [this](const ClientId clientId, const RanchHerd::Command& herdCommand)
+    {
+      std::visit(
+        [this, clientId](const auto& command)
+        {
+          _commandServer.QueueCommand<std::decay_t<decltype(command)>>(
+            clientId,
+            [command]()
+            {
+              return command;
+            });
+        },
+        herdCommand);
+    });
+}
+
+void RanchDirector::RefreshHerdTraits(
+  const data::Uid rancherUid,
+  RanchInstance& ranchInstance)
+{
+  const auto& horseRegistry = GetServerInstance().GetHorseRegistry();
+  const auto tendencyCounts = CountTendencies(GetOwnedHorses(rancherUid));
+
+  RanchHerd::TraitsMap traits;
+  for (const auto horseUid : ranchInstance.tracker.GetHorses() | std::views::keys)
+  {
+    const auto horseRecord = GetServerInstance().GetDataDirector().GetHorseCache().Get(horseUid);
+    if (not horseRecord)
+      continue;
+
+    horseRecord->Immutable([&horseRegistry, &traits, &tendencyCounts](const data::Horse& horse)
+    {
+      // The group force does not work while the ranch lacks the horses for it.
+      const auto* groupForce = horseRegistry.GetGroupForce(horse.spirit());
+      if (groupForce && not IsGroupForceAvailable(*groupForce, tendencyCounts))
+        groupForce = nullptr;
+
+      traits.emplace(horse.uid(), BuildRanchHorseTraits(horse, groupForce));
+    });
+  }
+
+  ranchInstance.herd.SetHorseTraits(std::move(traits));
+}
+
+std::vector<data::Uid> RanchDirector::GetOwnedHorses(const data::Uid characterUid)
+{
+  std::vector<data::Uid> horseUids;
+
+  const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(characterUid);
+  if (not characterRecord)
+    return horseUids;
+
+  characterRecord.Immutable([&horseUids](const data::Character& character)
+  {
+    horseUids = character.horses();
+    if (character.mountUid() != data::InvalidUid
+      && std::ranges::find(horseUids, character.mountUid()) == horseUids.cend())
+    {
+      horseUids.emplace_back(character.mountUid());
+    }
+  });
+
+  return horseUids;
+}
+
+TendencyCounts RanchDirector::CountTendencies(
+  const std::vector<data::Uid>& horseUids)
+{
+  TendencyCounts tendencyCounts;
+  for (const auto horseUid : horseUids)
+  {
+    const auto horseRecord = GetServerInstance().GetDataDirector().GetHorseCache().Get(horseUid);
+    if (not horseRecord)
+      continue;
+
+    horseRecord->Immutable([&tendencyCounts](const data::Horse& horse)
+    {
+      ++tendencyCounts[horse.tendency()];
+    });
+  }
+
+  return tendencyCounts;
+}
+
 void RanchDirector::RefreshMaturingFoals(
   const data::Uid characterUid,
   ClientContext& clientContext)
@@ -756,6 +903,7 @@ void RanchDirector::AnnounceFoalGrewUp(
 
   protocol::AcCmdRCAddIdleMountInfoNotify addNotify{};
   addNotify.horse.horseOid = _ranches[characterUid].tracker.GetHorseOid(horseUid);
+  _ranches[characterUid].herd.RespawnHorse(horseUid);
   horseRecord->Immutable([&addNotify](const data::Horse& horse)
   {
     protocol::BuildProtocolHorse(addNotify.horse.horse, horse);
@@ -799,7 +947,7 @@ void RanchDirector::ReturnHorseToNature(
   data::Uid characterUid,
   data::Uid horseUid,
   std::string userName,
-  [[maybe_unused]] bool breedingAbandon)
+  const bool breedingAbandon)
 {
   bool isHorseValid = false;
   GetServerInstance().GetDataDirector().GetCharacter(characterUid).Mutable(
@@ -822,7 +970,10 @@ void RanchDirector::ReturnHorseToNature(
   auto& ranchInstance = _ranches[characterUid];
   const auto horseOid = ranchInstance.tracker.GetHorseOid(horseUid);
   ranchInstance.tracker.RemoveHorse(horseUid);
-  if (horseOid != tracker::InvalidEntityOid)
+
+  // The horse leaves through the portal, except for a foal which was abandoned right after breeding.
+  const bool isLeaving = not breedingAbandon && ranchInstance.herd.ReleaseHorse(horseUid);
+  if (not isLeaving && horseOid != tracker::InvalidEntityOid)
   {
     const protocol::AcCmdRCMobDead mobDead{.mobOid = horseOid};
     for (const ClientId& ranchClientId : ranchInstance.clients)
@@ -905,6 +1056,12 @@ void RanchDirector::HandleNetworkTick()
     _mountFamilyTreeDeferrer.Tick();
     _enterRanchDeferrer.Tick();
     _tryBreedingDeferrer.Tick();
+
+    for (auto& [rancherUid, ranchInstance] : _ranches)
+    {
+      if (not ranchInstance.clients.empty())
+        TickHerd(rancherUid, ranchInstance);
+    }
   }
   catch (const std::exception& x)
   {
@@ -1737,6 +1894,9 @@ bool RanchDirector::HandleEnterRanch(
   }
 
   ranchInstance.clients.emplace(clientId);
+  ranchInstance.herd.AddClient(clientId);
+  // Tell the client right away where its horses are, before it creates them.
+  TickHerd(command.rancherUid, ranchInstance);
 
   return false;
 }
@@ -1774,6 +1934,7 @@ void RanchDirector::RemoveClientFromRanch(
 
   ranchInstance.tracker.RemoveCharacter(clientContext.characterUid);
   ranchInstance.clients.erase(clientId);
+  ranchInstance.herd.RemoveClient(clientId);
 
   protocol::AcCmdCRLeaveRanchNotify notify{
     .characterId = clientContext.characterUid};
@@ -1903,7 +2064,7 @@ void RanchDirector::HandleSnapshot(
   const protocol::AcCmdCRRanchSnapshot& command)
 {
   const auto& clientContext = GetClientContext(clientId);
-  const auto& ranchInstance = _ranches[clientContext.visitingRancherUid];
+  auto& ranchInstance = _ranches[clientContext.visitingRancherUid];
 
   protocol::RanchCommandRanchSnapshotNotify notify{
     .ranchIndex = ranchInstance.tracker.GetCharacter(
@@ -1928,6 +2089,19 @@ void RanchDirector::HandleSnapshot(
       break;
     }
   }
+
+  const bool isFull = command.type == protocol::AcCmdCRRanchSnapshot::Full;
+  const auto position = std::bit_cast<std::array<float, 3>>(
+    isFull ? command.full.member4 : command.partial.member4);
+  ranchInstance.herd.UpdatePlayer(
+    clientId,
+    {
+      .oid = notify.ranchIndex,
+      .isOwner = clientContext.characterUid == clientContext.visitingRancherUid,
+      .position = {.x = position[0], .z = position[2]},
+      .state = isFull ? command.full.action : command.partial.action},
+    RanchHerd::Clock::now());
+  TickHerd(clientContext.visitingRancherUid, ranchInstance);
 
   for (const auto& ranchClient : ranchInstance.clients)
   {
@@ -2910,19 +3084,103 @@ void RanchDirector::HandleBreedingFailureCardChoose(
 
 void RanchDirector::HandleCmdAction(
   ClientId clientId,
-  const protocol::AcCmdCRRanchCmdAction&)
+  const protocol::AcCmdCRRanchCmdAction& command)
 {
-  protocol::RanchCommandRanchCmdActionNotify response{
-    .unk0 = 2,
-    .unk1 = 3,
-    .unk2 = 1,};
+  const auto& clientContext = GetClientContext(clientId);
+  const auto& ranchInstance = _ranches[clientContext.visitingRancherUid];
 
-  // TODO: Actual implementation of it
-  _commandServer.QueueCommand<decltype(response)>(
+  const auto characterOid = ranchInstance.tracker.GetCharacter(
+    clientContext.characterUid).oid;
+
+  if (not IsValidRanchCmdAction(command, characterOid))
+  {
+    spdlog::warn(
+      "Character {} sent an invalid ranch action {:#x} with a body of {} bytes",
+      clientContext.characterUid,
+      command.actionId,
+      command.body.size());
+    return;
+  }
+
+  protocol::RanchCommandRanchCmdActionNotify notify{
+    .senderOid = characterOid,
+    .actionId = command.actionId,
+    .body = command.body};
+
+  for (const auto& ranchClient : ranchInstance.clients)
+  {
+    // The client that sent the action already performed it.
+    if (ranchClient == clientId)
+      continue;
+
+    _commandServer.QueueCommand<decltype(notify)>(
+      ranchClient,
+      [notify]()
+      {
+        return notify;
+      });
+  }
+}
+
+void RanchDirector::HandleMissionEvent(
+  const ClientId clientId,
+  const protocol::AcCmdRCMissionEvent& command)
+{
+  // The other events are of no interest on the ranch.
+  if (command.event != protocol::AcCmdRCMissionEvent::MissionEvent::EVENT_CALL_NPC)
+    return;
+
+  // The first value is the OID of the caller, which the herd knows on its own.
+  const auto& clientContext = GetClientContext(clientId);
+  _ranches[clientContext.visitingRancherUid].herd.CallHorse(
     clientId,
-    [response]()
+    static_cast<tracker::Oid>(command.val2));
+}
+
+void RanchDirector::HandleMountGroupForce(
+  const ClientId clientId,
+  const protocol::AcCmdCRMountGroupForce& command)
+{
+  const auto& clientContext = GetClientContext(clientId);
+  const auto horseUids = GetOwnedHorses(clientContext.characterUid);
+  const auto* groupForce = GetServerInstance().GetHorseRegistry().GetGroupForce(
+    command.groupForce);
+
+  if (not groupForce || not IsGroupForceAvailable(*groupForce, CountTendencies(horseUids)))
+  {
+    _commandServer.QueueCommand<protocol::AcCmdCRMountGroupForceCancel>(
+      clientId,
+      []()
+      {
+        return protocol::AcCmdCRMountGroupForceCancel{};
+      });
+    return;
+  }
+
+  for (const auto horseUid : horseUids)
+  {
+    const auto horseRecord = GetServerInstance().GetDataDirector().GetHorseCache().Get(horseUid);
+    if (not horseRecord)
+      continue;
+
+    horseRecord->Mutable([groupForce](data::Horse& horse)
     {
-      return response;
+      horse.spirit() = IsAffectedByGroupForce(*groupForce, horse.tendency())
+        ? groupForce->id
+        : 0;
+    });
+  }
+
+  const auto ranchIter = _ranches.find(clientContext.characterUid);
+  if (ranchIter != _ranches.end())
+    RefreshHerdTraits(clientContext.characterUid, ranchIter->second);
+
+  // Todo: Limit how often the group force can be changed.
+  _commandServer.QueueCommand<protocol::AcCmdCRMountGroupForceOK>(
+    clientId,
+    []()
+    {
+      return protocol::AcCmdCRMountGroupForceOK{};
     });
 }
 
@@ -3324,6 +3582,8 @@ void RanchDirector::HandleWearEquipment(
 
   bool isValidItem = false;
   bool isValidHorse = false;
+  std::vector<data::Uid> equippedItemUids;
+  std::vector<data::Uid> unequippedItemUids;
 
   characterRecord.Immutable([&isValidItem, &isValidHorse, &command](
     const data::Character& character)
@@ -3337,11 +3597,14 @@ void RanchDirector::HandleWearEquipment(
   if (isValidHorse)
   {
     const data::Uid equippedHorseUid = command.equipmentUid;
-    characterRecord.Mutable([&equippedHorseUid](data::Character& character)
+    auto previousHorseUid = data::InvalidUid;
+    characterRecord.Mutable([&equippedHorseUid, &previousHorseUid](data::Character& character)
     {
       const bool isHorseAlreadyMounted = character.mountUid() == equippedHorseUid;
       if (isHorseAlreadyMounted)
         return;
+
+      previousHorseUid = character.mountUid();
 
       // Add the mount back to the horse list.
       character.horses().emplace_back(character.mountUid());
@@ -3351,6 +3614,16 @@ void RanchDirector::HandleWearEquipment(
       character.horses().erase(
         std::ranges::find(character.horses(), equippedHorseUid));
     });
+
+    // The clients put the previous mount in the place of the new one, along with its OID.
+    const auto ranchIter = _ranches.find(clientContext.characterUid);
+    if (previousHorseUid != data::InvalidUid
+      && ranchIter != _ranches.end()
+      && ranchIter->second.tracker.ReplaceHorse(equippedHorseUid, previousHorseUid))
+    {
+      ranchIter->second.herd.ReplaceHorse(equippedHorseUid, previousHorseUid);
+      RefreshHerdTraits(clientContext.characterUid, ranchIter->second);
+    }
   }
   else if (isValidItem)
   {
@@ -3380,7 +3653,7 @@ void RanchDirector::HandleWearEquipment(
     }
 
     characterRecord.Mutable(
-      [this, &equippedItemTemplate, &equippedItemUid](
+      [this, &equippedItemTemplate, &equippedItemUid, &unequippedItemUids](
       data::Character& character)
     {
       const bool isCharacterEquipment = equippedItemTemplate->characterPartInfo.has_value();
@@ -3458,7 +3731,10 @@ void RanchDirector::HandleWearEquipment(
 
       // Add the replaced equipment back to the inventory.
       std::ranges::copy(equipmentToReplace, std::back_inserter(character.inventory()));
+      unequippedItemUids = std::move(equipmentToReplace);
     });
+
+    equippedItemUids.emplace_back(equippedItemUid);
   }
 
   // Make sure the equipment UID is either a valid item or a horse.
@@ -3476,7 +3752,7 @@ void RanchDirector::HandleWearEquipment(
         return response;
       });
 
-    BroadcastEquipmentUpdate(clientId);
+    BroadcastEquipmentUpdate(clientId, equippedItemUids, unequippedItemUids);
     return;
   }
 
@@ -3500,7 +3776,8 @@ void RanchDirector::HandleRemoveEquipment(
   const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
     clientContext.characterUid);
 
-  characterRecord.Mutable([&command](data::Character& character)
+  std::vector<data::Uid> unequippedItemUids;
+  characterRecord.Mutable([&command, &unequippedItemUids](data::Character& character)
   {
     // Since mount equipment is combined into characterEquipment for
     // ranch logic, only search and operate on characterEquipment.
@@ -3521,6 +3798,7 @@ void RanchDirector::HandleRemoveEquipment(
     character.characterEquipment().erase(range.begin(), range.end());
 
     character.inventory().emplace_back(command.itemUid);
+    unequippedItemUids.emplace_back(command.itemUid);
   });
 
   // We really don't need to cancel the unequip. Always respond with OK.
@@ -3534,7 +3812,7 @@ void RanchDirector::HandleRemoveEquipment(
       return response;
     });
 
-  BroadcastEquipmentUpdate(clientId);
+  BroadcastEquipmentUpdate(clientId, {}, unequippedItemUids);
 }
 
 void RanchDirector::HandleCreateGuild(
@@ -4503,7 +4781,10 @@ void RanchDirector::HandlePetBornResult(
   
 }
 
-void RanchDirector::BroadcastEquipmentUpdate(ClientId clientId)
+void RanchDirector::BroadcastEquipmentUpdate(
+  const ClientId clientId,
+  const std::vector<data::Uid>& equippedItemUids,
+  const std::vector<data::Uid>& unequippedItemUids)
 {
   const auto& clientContext = GetClientContext(clientId);
   const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
@@ -4512,18 +4793,27 @@ void RanchDirector::BroadcastEquipmentUpdate(ClientId clientId)
   protocol::AcCmdCRUpdateEquipmentNotify notify{
     .characterUid = clientContext.characterUid};
 
+  const auto buildItems = [this](
+    std::vector<protocol::Item>& protocolItems,
+    const std::vector<data::Uid>& itemUids)
+  {
+    const auto itemRecords = GetServerInstance().GetDataDirector().GetItemCache().Get(itemUids);
+    if (not itemRecords)
+      return;
+
+    protocol::BuildProtocolItems(protocolItems, *itemRecords);
+    // The client crashes on items which it does not know.
+    std::erase_if(protocolItems, [this](const protocol::Item& item)
+    {
+      return not GetServerInstance().GetItemRegistry().GetItem(item.tid).has_value();
+    });
+  };
+
+  buildItems(notify.equippedItems, equippedItemUids);
+  buildItems(notify.unequippedItems, unequippedItemUids);
+
   characterRecord.Immutable([this, &notify](const data::Character& character)
   {
-    // Character equipment
-    const auto characterEquipment = GetServerInstance().GetDataDirector().GetItemCache().Get(
-      character.characterEquipment());
-    protocol::BuildProtocolItems(notify.characterEquipment, *characterEquipment);
-
-    // Mount equipment
-    // Mount equipment is stored in the same character equipment list
-    // for ranch-related notifications. Reuse characterEquipment here.
-    protocol::BuildProtocolItems(notify.mountEquipment, *characterEquipment);
-
     // Mount record
     const auto mountRecord = GetServerInstance().GetDataDirector().GetHorseCache().Get(
       character.mountUid());
@@ -4932,6 +5222,7 @@ void RanchDirector::HandleUseItem(
     protocol::AcCmdRCAddIdleMountInfoNotify addNotify{};
     addNotify.horse.horseOid =
       _ranches[clientContext.characterUid].tracker.GetHorseOid(command.horseUid);
+    _ranches[clientContext.characterUid].herd.RespawnHorse(command.horseUid);
     mountRecord.Immutable([&addNotify](const data::Horse& horse)
     {
       protocol::BuildProtocolHorse(addNotify.horse.horse, horse);

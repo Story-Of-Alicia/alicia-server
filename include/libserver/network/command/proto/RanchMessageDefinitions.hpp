@@ -959,8 +959,9 @@ struct AcCmdCRCheckStallionChargeOK
 struct AcCmdCRUpdateEquipmentNotify
 {
   uint32_t characterUid{};
-  std::vector<Item> characterEquipment;
-  std::vector<Item> mountEquipment;
+  //! Items of the character and the mount which were put on.
+  std::vector<Item> equippedItems;
+  std::vector<Item> unequippedItems;
   Horse mount{};
 
   static Command GetCommand()
@@ -1392,8 +1393,10 @@ struct AcCmdCRBreedingWishlistCancel
 
 struct AcCmdCRRanchCmdAction
 {
-  uint16_t unk0{};
-  std::vector<uint8_t> snapshot{};
+  //! For example 12 for `gMsgNetSetState`.
+  uint16_t actionId{};
+  //! The layout depends on the action.
+  std::vector<uint8_t> body{};
 
   static Command GetCommand()
   {
@@ -1417,9 +1420,11 @@ struct AcCmdCRRanchCmdAction
 
 struct RanchCommandRanchCmdActionNotify
 {
-  uint16_t unk0{};
-  uint16_t unk1{};
-  uint8_t unk2{};
+  //! The client doesn't use it, presumably the OID of the sender.
+  uint16_t senderOid{};
+  uint16_t actionId{};
+  //! The body of the action, as the sender sent it.
+  std::vector<uint8_t> body{};
 
   static Command GetCommand()
   {
@@ -5608,6 +5613,302 @@ struct AcCmdCRBreedingWishlistDelOK
   //! @param stream Source stream.
   static void Read(
     AcCmdCRBreedingWishlistDelOK& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobMove
+{
+  uint16_t mobOid{};
+  std::array<float, 3> position{};
+
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobMove;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobMove& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobMove& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobSetState
+{
+  uint16_t mobOid{};
+  //! Index of the state in the body script of the mob, starting from 1.
+  uint32_t state{};
+  uint8_t member3{};
+
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobSetState;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobSetState& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobSetState& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobAddMob
+{
+  enum class MonsterType : uint32_t
+  {
+    Friendly = 2
+  };
+
+  //! Name of the script of the mob, `ranch_horse` or `ranch_foal` for the idle mounts.
+  std::string name{};
+  uint16_t mobOid{};
+  std::array<float, 3> position{};
+  uint32_t hitPoints{100};
+  MonsterType monsterType{MonsterType::Friendly};
+  uint32_t guid{};
+  uint32_t petId{};
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobAddMob;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobAddMob& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobAddMob& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobResetPos
+{
+  uint16_t mobOid{};
+  std::array<float, 3> position{};
+
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobResetPos;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobResetPos& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobResetPos& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobSetVelocity
+{
+  uint16_t mobOid{};
+  //! Units per second. The client picks the matching gait and starts playing it.
+  float velocity{};
+
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobSetVelocity;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobSetVelocity& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobSetVelocity& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobGazeAt
+{
+  uint16_t mobOid{};
+  //! Object to look at, or 0 to stop looking.
+  uint16_t targetOid{};
+  uint32_t gazeType{};
+
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobGazeAt;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobGazeAt& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobGazeAt& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobStop
+{
+  uint16_t mobOid{};
+  std::array<float, 3> position{};
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobStop;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobStop& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobStop& command,
+    SourceStream& stream);
+};
+
+struct AcCmdRCMobLookAt
+{
+  uint16_t mobOid{};
+  std::array<float, 3> position{};
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdRCMobLookAt;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdRCMobLookAt& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdRCMobLookAt& command,
+    SourceStream& stream);
+};
+
+struct AcCmdCRMountGroupForce
+{
+  //! Key of the `MountGroupForceSelect` table.
+  uint8_t groupForce{};
+  //! Set when the command comes from the debug UI of the client.
+  uint8_t isDebug{};
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdCRMountGroupForce;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdCRMountGroupForce& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdCRMountGroupForce& command,
+    SourceStream& stream);
+};
+
+struct AcCmdCRMountGroupForceOK
+{
+  //! Timepoint of the change, see `AcCmdCREnterRanchOK::spiritCooldownExpiry`.
+  uint32_t spiritCooldownExpiry{};
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdCRMountGroupForceOK;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdCRMountGroupForceOK& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdCRMountGroupForceOK& command,
+    SourceStream& stream);
+};
+
+struct AcCmdCRMountGroupForceCancel
+{
+
+  static Command GetCommand()
+  {
+    return Command::AcCmdCRMountGroupForceCancel;
+  }
+
+  //! Writes the command to the provided sink stream.
+  //! @param command Command.
+  //! @param stream Sink stream.
+  static void Write(
+    const AcCmdCRMountGroupForceCancel& command,
+    SinkStream& stream);
+
+  //! Reads a command from the provided source stream.
+  //! @param command Command.
+  //! @param stream Source stream.
+  static void Read(
+    AcCmdCRMountGroupForceCancel& command,
     SourceStream& stream);
 };
 

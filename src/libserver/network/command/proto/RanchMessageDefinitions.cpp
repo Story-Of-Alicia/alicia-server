@@ -416,20 +416,20 @@ void AcCmdCRRanchCmdAction::Read(
   AcCmdCRRanchCmdAction& command,
   SourceStream& stream)
 {
-  stream.Read(command.unk0);
+  stream.Read(command.actionId);
 
-  auto length = stream.Size() - stream.GetCursor();
-  command.snapshot.resize(length);
-  stream.Read(command.snapshot.data(), length);
+  const auto length = stream.Size() - stream.GetCursor();
+  command.body.resize(length);
+  stream.Read(command.body.data(), length);
 }
 
 void RanchCommandRanchCmdActionNotify::Write(
   const RanchCommandRanchCmdActionNotify& command,
   SinkStream& stream)
 {
-  stream.Write(command.unk0)
-    .Write(command.unk1)
-    .Write(command.unk2);
+  stream.Write(command.senderOid)
+    .Write(command.actionId);
+  stream.Write(command.body.data(), command.body.size());
 }
 
 void RanchCommandRanchCmdActionNotify::Read(
@@ -1491,14 +1491,14 @@ void AcCmdCRUpdateEquipmentNotify::Write(
 {
   stream.Write(command.characterUid);
 
-  stream.Write(static_cast<uint8_t>(command.characterEquipment.size()));
-  for (const auto& item : command.characterEquipment)
+  stream.Write(static_cast<uint8_t>(command.equippedItems.size()));
+  for (const auto& item : command.equippedItems)
   {
     stream.Write(item);
   }
 
-  stream.Write(static_cast<uint8_t>(command.mountEquipment.size()));
-  for (const auto& item : command.mountEquipment)
+  stream.Write(static_cast<uint8_t>(command.unequippedItems.size()));
+  for (const auto& item : command.unequippedItems)
   {
     stream.Write(item);
   }
@@ -3593,6 +3593,190 @@ void AcCmdCRBreedingWishlistDelOK::Write(
 
 void AcCmdCRBreedingWishlistDelOK::Read(
   AcCmdCRBreedingWishlistDelOK&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobMove::Write(
+  const AcCmdRCMobMove& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid);
+  for (const float coordinate : command.position)
+  {
+    stream.Write(coordinate);
+  }
+}
+
+void AcCmdRCMobMove::Read(
+  AcCmdRCMobMove&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobSetState::Write(
+  const AcCmdRCMobSetState& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid)
+    .Write(command.state)
+    .Write(command.member3);
+}
+
+void AcCmdRCMobSetState::Read(
+  AcCmdRCMobSetState&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobAddMob::Write(
+  const AcCmdRCMobAddMob& command,
+  SinkStream& stream)
+{
+  stream.Write(command.name)
+    .Write(command.mobOid);
+  for (const float coordinate : command.position)
+  {
+    stream.Write(coordinate);
+  }
+  stream.Write(command.hitPoints)
+    .Write(command.monsterType)
+    .Write(command.guid)
+    .Write(command.petId);
+}
+
+void AcCmdRCMobAddMob::Read(
+  AcCmdRCMobAddMob&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobResetPos::Write(
+  const AcCmdRCMobResetPos& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid);
+  for (const float coordinate : command.position)
+  {
+    stream.Write(coordinate);
+  }
+}
+
+void AcCmdRCMobResetPos::Read(
+  AcCmdRCMobResetPos&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobSetVelocity::Write(
+  const AcCmdRCMobSetVelocity& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid)
+    .Write(command.velocity);
+}
+
+void AcCmdRCMobSetVelocity::Read(
+  AcCmdRCMobSetVelocity&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobGazeAt::Write(
+  const AcCmdRCMobGazeAt& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid)
+    .Write(command.targetOid)
+    .Write(command.gazeType);
+}
+
+void AcCmdRCMobGazeAt::Read(
+  AcCmdRCMobGazeAt&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobStop::Write(
+  const AcCmdRCMobStop& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid);
+  for (const float coordinate : command.position)
+  {
+    stream.Write(coordinate);
+  }
+}
+
+void AcCmdRCMobStop::Read(
+  AcCmdRCMobStop&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdRCMobLookAt::Write(
+  const AcCmdRCMobLookAt& command,
+  SinkStream& stream)
+{
+  stream.Write(command.mobOid);
+  for (const float coordinate : command.position)
+  {
+    stream.Write(coordinate);
+  }
+}
+
+void AcCmdRCMobLookAt::Read(
+  AcCmdRCMobLookAt&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdCRMountGroupForce::Write(
+  const AcCmdCRMountGroupForce&,
+  SinkStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdCRMountGroupForce::Read(
+  AcCmdCRMountGroupForce& command,
+  SourceStream& stream)
+{
+  stream.Read(command.groupForce)
+    .Read(command.isDebug);
+}
+
+void AcCmdCRMountGroupForceOK::Write(
+  const AcCmdCRMountGroupForceOK& command,
+  SinkStream& stream)
+{
+  stream.Write(command.spiritCooldownExpiry);
+}
+
+void AcCmdCRMountGroupForceOK::Read(
+  AcCmdCRMountGroupForceOK&,
+  SourceStream&)
+{
+  throw std::runtime_error("Not implemented");
+}
+
+void AcCmdCRMountGroupForceCancel::Write(
+  const AcCmdCRMountGroupForceCancel&,
+  SinkStream&)
+{
+}
+
+void AcCmdCRMountGroupForceCancel::Read(
+  AcCmdCRMountGroupForceCancel&,
   SourceStream&)
 {
   throw std::runtime_error("Not implemented");
