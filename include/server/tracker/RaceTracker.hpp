@@ -149,6 +149,9 @@ public:
     std::optional<BotConfig> botConfig{};
 
     [[nodiscard]] bool IsBot() const noexcept { return botConfig.has_value(); }
+
+    std::optional<std::chrono::steady_clock::time_point> injuryTimePoint{};
+    bool injuredHorse{false};
   };
 
   //! An item deck.
