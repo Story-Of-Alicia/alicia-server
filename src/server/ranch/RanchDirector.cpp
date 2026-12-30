@@ -1821,7 +1821,7 @@ void RanchDirector::HandleChat(
       clientContext.visitingRancherUid);
     rancherRecord.Immutable([&ranchersName](const data::Character& rancher)
     {
-      ranchersName = rancher.name();
+      ranchersName = std::format("{}'s ranch", rancher.name());
     });
   }
 
@@ -1864,7 +1864,7 @@ void RanchDirector::HandleChat(
   {
     if (verdict.isPrevented)
     {
-      spdlog::info("[{}'s ranch] (prevented) {} ({}): {}",
+      spdlog::info("[{}] (prevented) {} ({}): {}",
         ranchersName,
         characterName,
         userName,
@@ -1872,7 +1872,7 @@ void RanchDirector::HandleChat(
     }
     else
     {
-      spdlog::info("[{}'s ranch] (muted) {} ({}): {}",
+      spdlog::info("[{}] (muted) {} ({}): {}",
         ranchersName,
         characterName,
         userName,
@@ -1886,7 +1886,7 @@ void RanchDirector::HandleChat(
     return;
   }
 
-  spdlog::info("[{}'s ranch] {} ({}): {}",
+  spdlog::info("[{}] {} ({}): {}",
     ranchersName,
     characterName,
     userName,
