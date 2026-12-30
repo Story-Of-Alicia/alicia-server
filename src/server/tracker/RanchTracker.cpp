@@ -21,6 +21,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <utility>
+
 namespace server::tracker
 {
 
@@ -79,6 +81,18 @@ void RanchTracker::RemoveHorse(data::Uid horse)
   }
 
   _horses.erase(horse);
+}
+
+bool RanchTracker::ReplaceHorse(const data::Uid horse, const data::Uid newHorse)
+{
+  auto horseNode = _horses.extract(horse);
+  if (horseNode.empty())
+    return false;
+
+  horseNode.key() = newHorse;
+  _horses.erase(newHorse);
+  _horses.insert(std::move(horseNode));
+  return true;
 }
 
 Oid RanchTracker::GetHorseOid(data::Uid horse) const

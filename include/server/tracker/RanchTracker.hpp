@@ -68,6 +68,11 @@ public:
   //! Removes a horse from tracking.
   //! @param horse Horse UID.
   void RemoveHorse(data::Uid horse);
+  //! Replaces a tracked horse with another one, which takes over its OID.
+  //! @param horse Horse UID.
+  //! @param newHorse UID of the horse to track instead.
+  //! @returns Whether the horse was tracked.
+  bool ReplaceHorse(data::Uid horse, data::Uid newHorse);
   //! Removes a horse from tracking.
   //! @param horse Character UID.
   [[nodiscard]] Oid GetHorseOid(data::Uid horse) const;

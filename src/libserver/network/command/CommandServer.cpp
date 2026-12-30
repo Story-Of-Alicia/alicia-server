@@ -80,7 +80,14 @@ bool IsMuted(protocol::Command id)
     || id == protocol::Command::AcCmdCRRelayCommandNotify
     || id == protocol::Command::AcCmdUserRaceActivateEvent
     || id == protocol::Command::AcCmdCRStarPointGet
-    || id == protocol::Command::AcCmdCRStarPointGetOK;
+    || id == protocol::Command::AcCmdCRStarPointGetOK
+    || id == protocol::Command::AcCmdRCMobMove
+    || id == protocol::Command::AcCmdRCMobStop
+    || id == protocol::Command::AcCmdRCMobResetPos
+    || id == protocol::Command::AcCmdRCMobSetVelocity
+    || id == protocol::Command::AcCmdRCMobLookAt
+    || id == protocol::Command::AcCmdRCMobGazeAt
+    || id == protocol::Command::AcCmdRCMobSetState;
 }
 
 } // namespace

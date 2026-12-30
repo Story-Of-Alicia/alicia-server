@@ -24,6 +24,7 @@
 #include "libserver/util/Scheduler.hpp"
 #include "server/Config.hpp"
 #include "server/ranch/BreedingMarket.hpp"
+#include "server/ranch/RanchHerd.hpp"
 #include "server/tracker/RanchTracker.hpp"
 
 #include "libserver/network/command/CommandServer.hpp"
@@ -169,6 +170,12 @@ private:
     tracker::RanchTracker tracker;
     //! A set of clients connected to the ranch.
     std::unordered_set<ClientId> clients;
+    //! The herd of horses which idle on the ranch.
+    RanchHerd herd;
+    //! When to refresh the traits of the horses of the herd next.
+    RanchHerd::Clock::time_point herdTraitsRefreshTime{};
+    //! Amount of the horses which had their traits refreshed.
+    size_t herdTraitsHorseCount{0};
   };
 
   //! Get client context.
@@ -214,6 +221,22 @@ private:
   //! own ranch, announcing the grow-up to that ranch. Only the tracked
   //! maturing foals are inspected.
   void RunFoalMaturityCheck();
+
+  //! Moves the horses which idle on the ranch.
+  //! @param rancherUid UID of the owner of the ranch.
+  //! @param ranchInstance Instance of the ranch.
+  void TickHerd(data::Uid rancherUid, RanchInstance& ranchInstance);
+
+  //! Tells the herd what the behaviour of its horses depends on.
+  //! @param rancherUid UID of the owner of the ranch.
+  //! @param ranchInstance Instance of the ranch.
+  void RefreshHerdTraits(data::Uid rancherUid, RanchInstance& ranchInstance);
+
+  //! Returns the UIDs of all the horses of the character, along with its mount.
+  [[nodiscard]] std::vector<data::Uid> GetOwnedHorses(data::Uid characterUid);
+  //! Counts the horses with each of the tendencies.
+  [[nodiscard]] TendencyCounts CountTendencies(
+    const std::vector<data::Uid>& horseUids);
 
   //! Queues the next foal maturity check on the scheduler, re-scheduling
   //! itself so the sweep runs on a fixed interval.
@@ -341,6 +364,16 @@ private:
     const protocol::AcCmdCRRanchCmdAction& command);
 
   //!
+  void HandleMissionEvent(
+    ClientId clientId,
+    const protocol::AcCmdRCMissionEvent& command);
+
+  //!
+  void HandleMountGroupForce(
+    ClientId clientId,
+    const protocol::AcCmdCRMountGroupForce& command);
+
+  //!
   void HandleRanchStuff(
     ClientId clientId,
     const protocol::RanchCommandRanchStuff& command);
@@ -439,8 +472,12 @@ private:
   //! Broadcasts an equipment update of the character owned by the client
   //! to the currently connected ranch.
   //! @param clientId ID of the client.
+  //! @param equippedItemUids UIDs of the items which were put on.
+  //! @param unequippedItemUids UIDs of the items which were taken off.
   void BroadcastEquipmentUpdate(
-    ClientId clientId);
+    ClientId clientId,
+    const std::vector<data::Uid>& equippedItemUids,
+    const std::vector<data::Uid>& unequippedItemUids);
 
   bool HandleUseFoodItem(
     data::Uid mountUid,
