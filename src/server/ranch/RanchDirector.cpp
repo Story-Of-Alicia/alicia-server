@@ -20,6 +20,7 @@
 #include "server/ranch/RanchDirector.hpp"
 
 #include "server/ServerInstance.hpp"
+#include "server/ranch/Town.hpp"
 #include "server/system/ItemSystem.hpp"
 
 #include <libserver/data/helper/ProtocolHelper.hpp>
@@ -444,6 +445,13 @@ RanchDirector::RanchDirector(ServerInstance& serverInstance)
   _commandServer.RegisterCommandHandler<protocol::RanchCommandKickRanch>(
     [this](ClientId clientId, auto& command)
     {
+      if (town::IsTown(GetClientContext(clientId).visitingRancherUid))
+      {
+        protocol::RanchCommandKickRanchCancel cancel{};
+        _commandServer.QueueCommand<decltype(cancel)>(clientId, [cancel](){return cancel;});
+        return;
+      }
+
       protocol::RanchCommandKickRanchOK response{};
       _commandServer.QueueCommand<decltype(response)>(clientId, [response](){return response;});
 
@@ -1000,6 +1008,47 @@ std::vector<data::Uid> RanchDirector::GetOnlineCharacters()
   return onlineCharacterUids;
 }
 
+std::optional<data::Uid> RanchDirector::FindTownChannel(
+  const std::optional<uint32_t> channel) const
+{
+  const auto hasSpace = [this](const data::Uid townUid)
+  {
+    const auto ranchIter = _ranches.find(townUid);
+    return ranchIter == _ranches.cend()
+      || ranchIter->second.clients.size() < MaxRanchCharacterCount;
+  };
+
+  if (channel)
+  {
+    if (*channel < 1 || *channel > town::ChannelCount)
+      return std::nullopt;
+
+    const auto townUid = town::GetChannelUid(*channel);
+    return hasSpace(townUid) ? std::optional{townUid} : std::nullopt;
+  }
+
+  for (uint32_t candidate = 1; candidate <= town::ChannelCount; ++candidate)
+  {
+    const auto townUid = town::GetChannelUid(candidate);
+    if (hasSpace(townUid))
+      return townUid;
+  }
+
+  return std::nullopt;
+}
+
+data::Uid RanchDirector::GetVisitedRancherUid(const data::Uid characterUid) const
+{
+  for (const auto& clientContext : _clients | std::views::values)
+  {
+    if (clientContext.characterUid == characterUid
+      && clientContext.isAuthenticated)
+      return clientContext.visitingRancherUid;
+  }
+
+  return data::InvalidUid;
+}
+
 void RanchDirector::HandleNetworkTick()
 {
   try
@@ -1456,9 +1505,16 @@ bool RanchDirector::HandleEnterRanch(
 {
   auto& clientContext = GetClientContext(clientId, false);
 
-  const auto rancherRecord = GetServerInstance().GetDataDirector().GetCharacterCache().Get(
-    command.rancherUid);
-  if (not rancherRecord)
+  const bool isTown = town::IsTown(command.rancherUid);
+
+  std::optional<Record<data::Character>> rancherRecord;
+  if (not isTown)
+  {
+    rancherRecord = GetServerInstance().GetDataDirector().GetCharacterCache().Get(
+      command.rancherUid);
+  }
+
+  if (not isTown && not rancherRecord)
     throw std::runtime_error(
       std::format("Rancher's character '{}' not available", command.rancherUid));
 
@@ -1470,7 +1526,7 @@ bool RanchDirector::HandleEnterRanch(
 
   // Determine whether the ranch is locked.
   bool isRanchLocked = false;
-  if (command.rancherUid != command.characterUid)
+  if (not isTown && command.rancherUid != command.characterUid)
   {
     rancherRecord->Immutable(
       [&isRanchLocked](const data::Character& character)
@@ -1481,7 +1537,7 @@ bool RanchDirector::HandleEnterRanch(
 
   auto& ranchInstance = _ranches[command.rancherUid];
 
-  const bool isRanchFull = ranchInstance.clients.size() > MaxRanchCharacterCount;
+  const bool isRanchFull = ranchInstance.clients.size() >= MaxRanchCharacterCount;
 
   if (not clientContext.isAuthenticated
     || isRanchLocked
@@ -1517,106 +1573,114 @@ bool RanchDirector::HandleEnterRanch(
       .type = protocol::League::Type::Platinum,
       .rankingPercentile = 50}};
 
-  rancherRecord->Immutable(
-    [this, &response, &ranchInstance](
-      const data::Character& rancher) mutable
-    {
-      const auto& rancherName = rancher.name();
-      const bool endsWithPlural = rancherName.ends_with("s") || rancherName.ends_with("S");
-      const std::string possessiveSuffix = endsWithPlural ? "'" : "'s";
-
-      response.rancherName = rancherName;
-      response.ranchName = std::format("{}{} ranch", rancherName, possessiveSuffix);
-      response.horseSlots = static_cast<uint8_t>(rancher.horseSlotCount());
-      response.ranchProgress = rancher.ranchManagement.ranchExperience();
-
-      for (const auto& horseUid : rancher.horses())
+  if (isTown)
+  {
+    response.rancherName = town::GetName(command.rancherUid);
+    response.ranchName = response.rancherName;
+  }
+  else
+  {
+    rancherRecord->Immutable(
+      [this, &response, &ranchInstance](
+        const data::Character& rancher) mutable
       {
-        ranchInstance.tracker.AddHorse(horseUid);
-      }
+        const auto& rancherName = rancher.name();
+        const bool endsWithPlural = rancherName.ends_with("s") || rancherName.ends_with("S");
+        const std::string possessiveSuffix = endsWithPlural ? "'" : "'s";
 
-      // Fill the housing info.
-      const auto housingRecords = GetServerInstance().GetDataDirector().GetHousingCache().Get(
-        rancher.housing());
-      if (housingRecords)
-      {
-        const auto& housingRegistry = GetServerInstance().GetHousingRegistry();
+        response.rancherName = rancherName;
+        response.ranchName = std::format("{}{} ranch", rancherName, possessiveSuffix);
+        response.horseSlots = static_cast<uint8_t>(rancher.horseSlotCount());
+        response.ranchProgress = rancher.ranchManagement.ranchExperience();
 
-        auto activeIncubatorUid = data::InvalidUid;
-        uint32_t activeIncubatorPriority = 0;
-
-        for (const auto& housingRecord : *housingRecords)
+        for (const auto& horseUid : rancher.horses())
         {
-          housingRecord.Immutable(
-            [&housingRegistry, &activeIncubatorUid, &activeIncubatorPriority](
-              const data::Housing& housing)
-            {
-              const auto* housingInfo = housingRegistry.GetHousing(housing.housingId());
-              if (not housingInfo || housingInfo->category != registry::IncubatorCategory)
-                return;
+          ranchInstance.tracker.AddHorse(horseUid);
+        }
 
-              const uint32_t priority = housingInfo->value2 > 0 && housing.durability() > 0
-                ? 2u
-                : 1u;
+        // Fill the housing info.
+        const auto housingRecords = GetServerInstance().GetDataDirector().GetHousingCache().Get(
+          rancher.housing());
+        if (housingRecords)
+        {
+          const auto& housingRegistry = GetServerInstance().GetHousingRegistry();
 
-              if (priority > activeIncubatorPriority)
+          auto activeIncubatorUid = data::InvalidUid;
+          uint32_t activeIncubatorPriority = 0;
+
+          for (const auto& housingRecord : *housingRecords)
+          {
+            housingRecord.Immutable(
+              [&housingRegistry, &activeIncubatorUid, &activeIncubatorPriority](
+                const data::Housing& housing)
               {
-                activeIncubatorPriority = priority;
-                activeIncubatorUid = housing.uid();
+                const auto* housingInfo = housingRegistry.GetHousing(housing.housingId());
+                if (not housingInfo || housingInfo->category != registry::IncubatorCategory)
+                  return;
+
+                const uint32_t priority = housingInfo->value2 > 0 && housing.durability() > 0
+                  ? 2u
+                  : 1u;
+
+                if (priority > activeIncubatorPriority)
+                {
+                  activeIncubatorPriority = priority;
+                  activeIncubatorUid = housing.uid();
+                }
+              });
+          }
+
+          for (const auto& housingRecord : *housingRecords)
+          {
+            housingRecord.Immutable([&response, &housingRegistry, activeIncubatorUid](
+              const data::Housing& housing){
+
+              const auto* housingInfo = housingRegistry.GetHousing(housing.housingId());
+
+              const bool isIncubator = housingInfo
+                && housingInfo->category == registry::IncubatorCategory;
+
+              if (isIncubator)
+              {
+                if (housing.uid() != activeIncubatorUid)
+                  return;
+
+                response.incubatorUseCount = std::max<uint32_t>(housing.durability(), 1);
+                response.incubatorSlots = static_cast<uint8_t>(housingInfo->value);
               }
+
+              protocol::BuildProtocolHousing(response.housing.emplace_back(), housing, isIncubator);
             });
+          }
         }
-
-        for (const auto& housingRecord : *housingRecords)
+        else
         {
-          housingRecord.Immutable([&response, &housingRegistry, activeIncubatorUid](
-            const data::Housing& housing){
-
-            const auto* housingInfo = housingRegistry.GetHousing(housing.housingId());
-
-            const bool isIncubator = housingInfo
-              && housingInfo->category == registry::IncubatorCategory;
-
-            if (isIncubator)
-            {
-              if (housing.uid() != activeIncubatorUid)
-                return;
-
-              response.incubatorUseCount = std::max<uint32_t>(housing.durability(), 1);
-              response.incubatorSlots = static_cast<uint8_t>(housingInfo->value);
-            }
-
-            protocol::BuildProtocolHousing(response.housing.emplace_back(), housing, isIncubator);
-          });
+          spdlog::warn("Housing records not available for rancher {} ({})", rancherName, rancher.uid());
         }
-      }
-      else
-      {
-        spdlog::warn("Housing records not available for rancher {} ({})", rancherName, rancher.uid());
-      }
 
-      if (rancher.isRanchLocked())
-        response.bitset = protocol::AcCmdCREnterRanchOK::Bitset::IsLocked;
+        if (rancher.isRanchLocked())
+          response.bitset = protocol::AcCmdCREnterRanchOK::Bitset::IsLocked;
 
-      // Fill the incubator info.
-      const auto eggRecords = GetServerInstance().GetDataDirector().GetEggCache().Get(
-        rancher.eggs());
-      if (eggRecords)
-      {
-        for (auto& eggRecord : *eggRecords)
+        // Fill the incubator info.
+        const auto eggRecords = GetServerInstance().GetDataDirector().GetEggCache().Get(
+          rancher.eggs());
+        if (eggRecords)
         {
-          eggRecord.Immutable(
-            [this, &response](const data::Egg& egg)
-            {
-              // retrieve hatchDuration
-              const registry::EggInfo eggTemplate = _serverInstance.GetPetRegistry().GetEggInfo(
-                egg.itemTid());
-              const auto hatchingDuration = eggTemplate.hatchDuration;
-              protocol::BuildProtocolEgg(response.incubator[egg.incubatorSlot()], egg, hatchingDuration );
-            });
+          for (auto& eggRecord : *eggRecords)
+          {
+            eggRecord.Immutable(
+              [this, &response](const data::Egg& egg)
+              {
+                // retrieve hatchDuration
+                const registry::EggInfo eggTemplate = _serverInstance.GetPetRegistry().GetEggInfo(
+                  egg.itemTid());
+                const auto hatchingDuration = eggTemplate.hatchDuration;
+                protocol::BuildProtocolEgg(response.incubator[egg.incubatorSlot()], egg, hatchingDuration );
+              });
+          }
         }
-      }
-    });
+      });
+  }
 
   // Add the character to the ranch.
   ranchInstance.tracker.AddCharacter(
@@ -1899,9 +1963,6 @@ void RanchDirector::HandleChat(
 
   const auto characterRecord = GetServerInstance().GetDataDirector().GetCharacter(
     clientContext.characterUid);
-  const auto rancherRecord = GetServerInstance().GetDataDirector().GetCharacter(
-    clientContext.visitingRancherUid);
-
   const auto& ranchInstance = _ranches[clientContext.visitingRancherUid];
 
   std::string characterName;
@@ -1911,10 +1972,19 @@ void RanchDirector::HandleChat(
   });
 
   std::string ranchersName;
-  rancherRecord.Immutable([&ranchersName](const data::Character& rancher)
+  if (town::IsTown(clientContext.visitingRancherUid))
   {
-    ranchersName = rancher.name();
-  });
+    ranchersName = town::GetName(clientContext.visitingRancherUid);
+  }
+  else
+  {
+    const auto rancherRecord = GetServerInstance().GetDataDirector().GetCharacter(
+      clientContext.visitingRancherUid);
+    rancherRecord.Immutable([&ranchersName](const data::Character& rancher)
+    {
+      ranchersName = std::format("{}'s ranch", rancher.name());
+    });
+  }
 
   const auto userName = _serverInstance.GetLobbyDirector().GetUserByCharacterUid(
     clientContext.characterUid).userName;
@@ -1955,7 +2025,7 @@ void RanchDirector::HandleChat(
   {
     if (verdict.isPrevented)
     {
-      spdlog::info("[{}'s ranch] (prevented) {} ({}): {}",
+      spdlog::info("[{}] (prevented) {} ({}): {}",
         ranchersName,
         characterName,
         userName,
@@ -1963,7 +2033,7 @@ void RanchDirector::HandleChat(
     }
     else
     {
-      spdlog::info("[{}'s ranch] (muted) {} ({}): {}",
+      spdlog::info("[{}] (muted) {} ({}): {}",
         ranchersName,
         characterName,
         userName,
@@ -1977,7 +2047,7 @@ void RanchDirector::HandleChat(
     return;
   }
 
-  spdlog::info("[{}'s ranch] {} ({}): {}",
+  spdlog::info("[{}] {} ({}): {}",
     ranchersName,
     characterName,
     userName,
@@ -5273,6 +5343,14 @@ void RanchDirector::HandleHousingBuild(
       });
   };
 
+  if (town::IsTown(clientContext.visitingRancherUid))
+  {
+    rejectBuild(std::format(
+      "player {} tried to build in the town",
+      clientContext.userName));
+    return;
+  }
+
   if (not housingInfo)
   {
     rejectBuild(std::format(
@@ -5539,6 +5617,14 @@ void RanchDirector::HandleHousingRepair(
         return cancel;
       });
   };
+
+  if (town::IsTown(clientContext.visitingRancherUid))
+  {
+    rejectRepair(std::format(
+      "player {} tried to repair in the town",
+      clientContext.userName));
+    return;
+  }
 
   bool ownsHousing = false;
   characterRecord.Immutable(
