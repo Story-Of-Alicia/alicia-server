@@ -57,13 +57,14 @@ words:
       prevent: true
     - word: '\bn+[e3]+g+r+[o0]+\b'
       prevent: true
-    - word: '\bn+[i1l]+g+\b'
+    # Explanation: Slur for Black people (Dutch/Afrikaans)
+    - word: '\bn+[e3]+g+[e3]+r+\b'
       prevent: true
-    - word: '\bn+[i1l]+g+\b'
+    - word: '\bn+[i1l]*g+[a4]+s*\b'
       prevent: true
-    - word: '\bn+[i1l]+g+r+\b'
+    - word: '\bn+[i1l]+g+r+[a4]*\b'
       prevent: true
-    - word: '\bn+[i1l]+g+e+r+\b'
+    - word: '\bn+[i1l]*g+[e3]+r+s*\b'
       prevent: true
     - word: '\bp+o+r+n+\b'
       prevent: true
@@ -211,6 +212,11 @@ words:
       prevent: true
     - word: '\bj+[e3]+b+a+[c]+\b'
       prevent: true
+    # Explanation: Slur for Black people
+    - word: '\bc+z+a+r+n+u+c+h+\b'
+      prevent: true
+    - word: '\bm+u+r+z+y+n+\b'
+      prevent: true
     # ---- Dutch ----
     # Explanation: Dutch homophobic slur
     - word: '\bf+l+[i1l]+k+k+[e3]+r+\b'
@@ -232,4 +238,12 @@ words:
     - word: '\bc+a+r+a+l+h+[o0]+\b'
       prevent: true
     - word: '\bb+u+c+[e3]+t+a+\b'
+      prevent: true
+    # ---- Korean ----
+    # Explanation: Racial slur ("dark coloured one")
+    - word: '깜둥이'
+      prevent: true
+    # ---- Czech ----
+    # Explanation: Slur for Black people
+    - word: '\bn+[e3]+g+r+[i1l]*\b'
       prevent: true
