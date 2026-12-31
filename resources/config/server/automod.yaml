@@ -38,7 +38,7 @@ words:
     - word: '\bf+[@4a]+[g6q]+\b'
       prevent: true
     # faggot / f4gg0t and variants
-    - word: '\bf+[@4a]+[g6q]+[o0]+t+\b'
+    - word: '\bf+[@4a]+[g6q]+[o0]+t+s*\b'
       prevent: true
     # Explanation: Homophobic slur
     - word: '\bh+[o0]+m+[o0]+\b'
@@ -119,7 +119,7 @@ words:
     # No trailing word boundary, so embedded forms like 'rapemedada' are caught too.
     - word: '\br+a+p+[e3]+'
       prevent: true
-    - word: '\br+[e3]+t+a+r+d+\b'
+    - word: '\br+[e3]+t+a+r+d+[ed]*s*\b'
       prevent: true
     - word: '\bj+[i1l]+z+z+\b'
       prevent: true
